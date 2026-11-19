@@ -1,0 +1,131 @@
+{
+	"id": "dobot_magician",
+	"name": "Dobot Magician (simulated)",
+	"description": "Five-axis desktop arm: rotating base, rear arm, forearm, wrist tilt and end-effector rotation.",
+	"tool_mount": [0.0, 0.05, 0.0],
+	"active_tool": 0,
+	"home": {
+		"base": 0.0,
+		"shoulder": 25.0,
+		"elbow": 45.0,
+		"wrist": 0.0,
+		"tool_rotation": 0.0
+	},
+	"joints": [
+		{
+			"id": "base",
+			"name": "Base rotation",
+			"kind": "rotational",
+			"axis": [0.0, 1.0, 0.0],
+			"origin": [0.0, 0.0, 0.0],
+			"min": -135.0,
+			"max": 135.0,
+			"max_speed": 120.0,
+			"value": 0.0,
+			"profile": "smoothstep",
+			"visual": {
+				"type": "cylinder",
+				"radius": 0.105,
+				"height": 0.09,
+				"offset": [0.0, 0.045, 0.0],
+				"color": "5d6772"
+			}
+		},
+		{
+			"id": "shoulder",
+			"name": "Shoulder",
+			"kind": "rotational",
+			"axis": [0.0, 0.0, 1.0],
+			"origin": [0.0, 0.10, 0.0],
+			"min": -35.0,
+			"max": 85.0,
+			"max_speed": 90.0,
+			"value": 25.0,
+			"profile": "smoothstep",
+			"visual": {
+				"type": "box",
+				"size": [0.085, 0.28, 0.085],
+				"offset": [0.0, 0.14, 0.0],
+				"color": "d0d6dd"
+			}
+		},
+		{
+			"id": "elbow",
+			"name": "Elbow",
+			"kind": "rotational",
+			"axis": [0.0, 0.0, 1.0],
+			"origin": [0.0, 0.28, 0.0],
+			"min": -10.0,
+			"max": 100.0,
+			"max_speed": 90.0,
+			"value": 45.0,
+			"profile": "smoothstep",
+			"visual": {
+				"type": "box",
+				"size": [0.07, 0.26, 0.07],
+				"offset": [0.0, 0.13, 0.0],
+				"color": "c2c9d1"
+			}
+		},
+		{
+			"id": "wrist",
+			"name": "Wrist tilt",
+			"kind": "rotational",
+			"axis": [0.0, 0.0, 1.0],
+			"origin": [0.0, 0.26, 0.0],
+			"min": -90.0,
+			"max": 90.0,
+			"max_speed": 120.0,
+			"value": 0.0,
+			"profile": "smoothstep",
+			"visual": {
+				"type": "box",
+				"size": [0.062, 0.06, 0.062],
+				"offset": [0.0, 0.03, 0.0],
+				"color": "b0b7bf"
+			}
+		},
+		{
+			"id": "tool_rotation",
+			"name": "End-effector rotation",
+			"kind": "rotational",
+			"axis": [0.0, 1.0, 0.0],
+			"origin": [0.0, 0.06, 0.0],
+			"min": -180.0,
+			"max": 180.0,
+			"max_speed": 180.0,
+			"value": 0.0,
+			"profile": "linear",
+			"visual": {
+				"type": "cylinder",
+				"radius": 0.036,
+				"height": 0.05,
+				"offset": [0.0, 0.025, 0.0],
+				"color": "8d949c"
+			}
+		}
+	],
+	"sensors": [
+		{
+			"type": "joint_position"
+		},
+		{
+			"type": "end_effector"
+		},
+		{
+			"type": "motor_load"
+		}
+	],
+	"tools": [
+		{
+			"type": "gripper",
+			"id": "gripper",
+			"name": "Parallel gripper"
+		},
+		{
+			"type": "suction",
+			"id": "suction",
+			"name": "Suction cup"
+		}
+	]
+}

@@ -1,0 +1,7 @@
+# Godot 4 generated data
+.godot/
+*.translation
+
+# Local editor / export artefacts
+export_presets.cfg
+*.tmp

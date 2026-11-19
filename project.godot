@@ -1,0 +1,33 @@
+; Dobot Magician robotic arm simulation
+; Design Patterns project - group 13
+config_version=5
+
+[application]
+
+config/name="Robotic Arm Simulation"
+config/description="Dobot Magician style 3D arm simulation with command queue, sensors and an extensible control GUI."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/size/window_width_override=1440
+window/size/window_height_override=900
+window/stretch/mode="canvas_items"
+
+[dotnet]
+
+project/assembly_name="RoboticArmSimulation"
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
