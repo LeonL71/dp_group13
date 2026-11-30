@@ -3,10 +3,14 @@
 ## * manual    - the user/gui owns the joint targets
 ## * queued    - the command queue is executed
 ## * auto      - the simulation generates and executes programs by itself
+##
+## Strategies receive a `ControlContext` (robot + queue), not the whole
+## `Simulation`. The client (the GUI) picks the strategy; strategies never switch
+## to another one themselves - that is what separates this from the State pattern.
 class_name ControlStrategy
 extends RefCounted
 
-var simulation: Simulation = null
+var context: ControlContext = null
 var display_name := "Strategy"
 var description := ""
 
@@ -15,8 +19,8 @@ func type_id() -> StringName:
 	return &"strategy"
 
 
-func configure(sim: Simulation) -> void:
-	simulation = sim
+func configure(control_context: ControlContext) -> void:
+	context = control_context
 
 
 func on_enter() -> void:

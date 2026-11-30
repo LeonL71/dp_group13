@@ -1,15 +1,34 @@
 ## The command queue: stores commands, runs them in order, one at a time.
 ##
+## The queue has an explicit `Status` so that "paused", "stopped" and "finished"
+## can never be confused with each other:
+##
+##   IDLE      nothing started yet (or the queue was cleared / reloaded)
+##   RUNNING   commands are being executed
+##   PAUSED    stopped on purpose (Pause button, emergency stop, manual mode);
+##             `resume()` continues exactly where it stopped
+##   FINISHED  the last command completed; `start()` replays from the beginning
+##
+## Control strategies decide when to START a queue, but only `start()` and
+## `resume()` leave the PAUSED / FINISHED states, so a pause always sticks.
+##
 ## Emits `queue_changed`, `command_started`, `command_finished` and
-## `queue_finished` through the Observer pattern, so the GUI list and the
-## telemetry log stay in sync without the queue knowing they exist.
+## `queue_finished` through the Observer pattern.
 class_name CommandQueue
 extends Observable
+
+enum Status { IDLE, RUNNING, PAUSED, FINISHED }
 
 var _commands: Array[Command] = []
 var _current: Command = null
 var _index := 0
-var _running := false
+var _status := Status.IDLE
+var _registries: Registries = null
+
+
+## `registries` is only needed to rebuild commands from saved JSON.
+func _init(registries: Registries = null) -> void:
+	_registries = registries
 
 
 func enqueue(command: Command) -> bool:
@@ -46,7 +65,7 @@ func clear() -> void:
 	_commands.clear()
 	_current = null
 	_index = 0
-	_running = false
+	_status = Status.IDLE
 	notify(&"queue_changed", {})
 
 
@@ -68,20 +87,45 @@ func get_command(index: int) -> Command:
 	return _commands[index]
 
 
+## One line per command; the active command is marked ">" and the finished ones
+## "✓" while the queue is running or paused.
 func get_descriptions() -> Array[String]:
 	var descriptions: Array[String] = []
+	var show_progress := _status == Status.RUNNING or _status == Status.PAUSED
 	for i in _commands.size():
 		var marker := ""
-		if _running and i == _index:
+		if show_progress and i == _index:
 			marker = "> "
-		elif _running and i < _index:
+		elif show_progress and i < _index:
 			marker = "✓ "
 		descriptions.append(marker + _commands[i].describe())
 	return descriptions
 
 
+# --- Status -----------------------------------------------------------------
+
+func get_status() -> Status:
+	return _status
+
+
+func status_text() -> String:
+	match _status:
+		Status.RUNNING:
+			return "running"
+		Status.PAUSED:
+			return "paused"
+		Status.FINISHED:
+			return "finished"
+		_:
+			return "idle"
+
+
 func is_running() -> bool:
-	return _running
+	return _status == Status.RUNNING
+
+
+func is_paused() -> bool:
+	return _status == Status.PAUSED
 
 
 func get_index() -> int:
@@ -96,30 +140,44 @@ func get_current_command() -> Command:
 func start() -> void:
 	if _commands.is_empty():
 		return
-	_running = true
+	_status = Status.RUNNING
 	_current = null
 	_index = 0
 	notify(&"queue_changed", {})
 
 
+## Stops a running queue where it is. Does nothing in any other status.
 func pause() -> void:
-	if not _running:
+	if _status != Status.RUNNING:
 		return
-	_running = false
+	_status = Status.PAUSED
 	notify(&"queue_changed", {})
 
 
+## Continues a paused queue from the command it was executing.
+func resume() -> void:
+	if _status != Status.PAUSED:
+		return
+	_status = Status.RUNNING
+	notify(&"queue_changed", {})
+
+
+## Pause when running, resume when paused, otherwise start.
 func toggle() -> void:
-	if _running:
-		pause()
-	else:
-		start()
+	match _status:
+		Status.RUNNING:
+			pause()
+		Status.PAUSED:
+			resume()
+		_:
+			start()
 
 
-## Ends the currently active command early.
+## Ends the currently active command early (running or paused queues only).
 func skip_current() -> void:
-	if _current != null:
-		_current = null
+	if _status != Status.RUNNING and _status != Status.PAUSED:
+		return
+	_current = null
 	_index = clampi(_index + 1, 0, _commands.size())
 	if _index >= _commands.size():
 		_finish()
@@ -130,13 +188,14 @@ func skip_current() -> void:
 func reset_position() -> void:
 	_current = null
 	_index = 0
-	_running = false
+	_status = Status.IDLE
 	notify(&"queue_changed", {})
 
 
-## Advances the queue. Call once per simulation tick.
+## Advances the queue. Call once per simulation tick; does nothing unless the
+## queue is RUNNING.
 func tick(delta: float, robot: RobotModel) -> void:
-	if not _running:
+	if _status != Status.RUNNING:
 		return
 	if _current == null:
 		if _index >= _commands.size():
@@ -158,7 +217,7 @@ func tick(delta: float, robot: RobotModel) -> void:
 
 
 func _finish() -> void:
-	_running = false
+	_status = Status.FINISHED
 	_current = null
 	_index = _commands.size()
 	notify(&"queue_changed", {})
@@ -173,16 +232,27 @@ func to_dict_array() -> Array:
 	return data
 
 
-## Replaces the queue with commands rebuilt from saved JSON.
-func load_from_dict_array(data: Array) -> void:
+## Replaces the queue with commands rebuilt from saved JSON. Entries of an unknown
+## type are dropped; when `robot` is given, so are commands that do not apply to
+## it (e.g. a move of a joint the robot does not have). Returns how many commands
+## were loaded.
+func load_from_dict_array(data: Array, robot: RobotModel = null) -> int:
 	_commands.clear()
 	_current = null
 	_index = 0
-	_running = false
-	for entry in data:
-		if not (entry is Dictionary):
-			continue
-		var command := CommandLibrary.from_dict(entry)
-		if command != null:
+	_status = Status.IDLE
+	if _registries == null:
+		push_error("CommandQueue: no registries, cannot rebuild commands from data")
+	else:
+		for entry in data:
+			if not (entry is Dictionary):
+				continue
+			var command := _registries.command_from_dict(entry)
+			if command == null:
+				continue
+			if robot != null and not command.is_valid_for(robot):
+				push_warning("CommandQueue: dropped '%s', it does not apply to this robot" % command.describe())
+				continue
 			_commands.append(command)
 	notify(&"queue_changed", {})
+	return _commands.size()

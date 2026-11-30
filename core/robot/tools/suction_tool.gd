@@ -36,31 +36,10 @@ func get_actions() -> Array[Dictionary]:
 	]
 
 
-func trigger(action: StringName) -> bool:
-	if state_machine == null:
-		return false
-	return state_machine.handle_event(action, {})
-
-
 func update(delta: float) -> void:
 	var target_level := 1.0 if vacuum else 0.0
 	vacuum_level = move_toward(vacuum_level, target_level, ramp_speed * delta)
 	super.update(delta)
-
-
-func is_busy() -> bool:
-	var current_id := get_state_id()
-	return current_id == &"spinning_up" or current_id == &"spinning_down"
-
-
-func get_status() -> String:
-	match get_state_id():
-		&"on":
-			return "vacuum on"
-		&"off":
-			return "vacuum off"
-		_:
-			return "changing vacuum..."
 
 
 func get_open_amount() -> float:

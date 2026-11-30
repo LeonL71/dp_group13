@@ -17,7 +17,8 @@ func allows_manual_input() -> bool:
 
 
 func on_enter() -> void:
-	if simulation == null:
+	if context == null:
 		return
-	# Manual control should not be fought over by a running program.
-	simulation.queue.pause()
+	# Manual control should not be fought over by a running program. The queue
+	# keeps its position and can be resumed later.
+	context.queue.pause()

@@ -5,7 +5,8 @@ modified. The GUI builds its widgets from the model, so anything new shows up
 automatically.
 
 After adding or editing files, reload the project (Godot does this on focus) so the
-`class_name` cache picks the new script up.
+`class_name` cache picks the new script up. Plug-ins are found by `io/registry_loader.gd`,
+which scans the folders named in each section once at startup.
 
 ---
 
@@ -44,7 +45,7 @@ home pose in degrees; `tool_mount` is the offset from the last joint to the tool
 ## 2. Add another robot
 
 Copy the JSON to `data/robots/my_robot.json`, change `"id"` and the geometry.
-`RobotLibrary` scans the folder, so `RobotLibrary.build(&"my_robot")` works
+`RobotLoader` scans the folder, so `RobotLoader.load_definition(&"my_robot")` works
 immediately. `scenes/main.gd` picks the robot with `const ROBOT_ID`.
 
 ---
@@ -79,20 +80,15 @@ func get_actions() -> Array[Dictionary]:
     return [{"id": &"toggle", "label": "Toggle laser"}]
 
 
-func trigger(action: StringName) -> bool:
-    return state_machine.handle_event(action, {})
-
-
-func get_status() -> String:
-    return "laser on" if state_machine.get_current_id() == &"on" else "laser off"
-
-
 func get_open_amount() -> float:
     return intensity
 ```
 
-`core/robot/tools/laser/laser_off_state.gd` and `laser_on_state.gd` are ordinary
-`State` subclasses (see the gripper for the pattern). Finally reference it:
+`trigger()`, `is_busy()` and `get_status()` come from the `Tool` base class: they ask the
+active state, so each state words its own status (`status_text()`) and marks itself
+transitional (`is_transitional()`). `core/robot/tools/laser/laser_off_state.gd` and
+`laser_on_state.gd` are ordinary `State` subclasses (see the gripper for the pattern).
+Finally reference it:
 
 ```json
 "tools": [{ "type": "laser", "id": "laser", "name": "Laser head" }]
@@ -182,10 +178,12 @@ func to_dict() -> Dictionary:
     return {"type": String(type_id()), "times": times}
 ```
 
-Programs saved with it round-trip through `to_dict()` / `configure()`. The queue panel
-gains a picker entry only if you also offer it in the recording UI (the panel currently
-builds "add" buttons for pose, wait and tool actions; a generic command picker could be
-driven from `CommandLibrary.get_type_ids()` in the same way).
+Programs saved with it round-trip through `to_dict()` / `configure()`. Override
+`is_valid_for(robot)` if the command can refer to things a robot may not have: the
+simulation and the queue loader reject commands that do not apply. The queue panel gains
+a picker entry only if you also offer it in the recording UI (the panel currently builds
+"add" buttons for pose, wait and tool actions; a generic command picker could be driven
+from `registries.commands.get_type_ids()` in the same way).
 
 ---
 
@@ -209,13 +207,19 @@ func type_id() -> StringName:
     return &"sinusoid"
 
 
+func allows_manual_input() -> bool:
+    return false
+
+
 func update(delta: float) -> void:
     _t += delta
-    simulation.robot.set_joint_target(&"base", deg_to_rad(45.0 * sin(_t)))
+    context.robot.set_joint_target(&"base", deg_to_rad(45.0 * sin(_t)))
 ```
 
-It appears in the strategy dropdown (sorted by id) and is selectable with the number
-keys / `set_strategy(&"sinusoid")`.
+A strategy works on its `ControlContext` (`context.robot`, `context.queue`). It appears in
+the strategy dropdown (sorted by id) and is selectable with the number keys /
+`set_strategy(&"sinusoid")`. To run the command queue, extend `ProgramStrategy` and fill in
+`_on_entered()` / `_prepare_queue()` instead; never restart a paused queue there.
 
 ---
 
@@ -227,7 +231,7 @@ class_name EaseInProfile
 extends MotionProfile
 
 
-func get_id() -> StringName:
+func type_id() -> StringName:
     return &"ease_in"
 
 
@@ -236,13 +240,16 @@ func shape(fraction: float) -> float:
     return t * t
 ```
 
-Register it in `MotionProfileLibrary.create()` and use `"profile": "ease_in"` in a
-joint definition.
+Profiles are discovered like every other plug-in, so nothing has to be registered: use
+`"profile": "ease_in"` in a joint definition.
 
 ---
 
 ## 8. Replacing the renderer
 
-`RobotView` is the only class that turns a `RobotModel` into meshes. Swapping it for a
-different renderer (or a different engine) means reimplementing `build(robot)` and
-`refresh()` — nothing in `core/` changes, which is the point of the split.
+`RobotView` and `ToolView` are the only classes that turn the model into meshes, and they
+only see `RobotSpec` (static description) and `SimulationSnapshot` (per-frame state).
+Swapping them for a different renderer (or a different engine) means reimplementing
+`build(simulation)` and `refresh(snapshot)` - nothing in `core/` changes, which is the
+point of the split. A new tool kind gets its own look with
+`tool_view.register_builder(&"laser", my_builder)`; unknown kinds fall back to a block.

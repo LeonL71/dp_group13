@@ -1,8 +1,10 @@
 ## Visual representation of whatever Tool is mounted.
 ##
-## The two supported grip types are drawn from code; an unknown tool falls back
+## A builder per tool kind is registered in `_init()`; an unknown kind falls back
 ## to a simple block, so a new tool never breaks the view even before somebody
-## adds a fancy model for it.
+## adds a fancy model for it (`register_builder()` plugs one in without editing
+## this file). The view is told the kind and the 0..1 open amount - it never sees
+## the `Tool` object.
 class_name ToolView
 extends Node3D
 
@@ -12,37 +14,38 @@ const METAL_COLOR := Color(0.62, 0.65, 0.68)
 var _finger_left: MeshInstance3D
 var _finger_right: MeshInstance3D
 var _vacuum_cup: MeshInstance3D
-var _kind: StringName = &""
+var _builders: Dictionary = {}
 
 
-func setup(tool: Tool) -> void:
+func _init() -> void:
+	register_builder(&"gripper", _build_gripper)
+	register_builder(&"suction", _build_suction)
+
+
+## `builder` is called without arguments and adds the tool's meshes as children.
+func register_builder(kind: StringName, builder: Callable) -> void:
+	_builders[kind] = builder
+
+
+## (Re)builds the visuals for the tool kind that is mounted now.
+func setup(kind: StringName) -> void:
 	for child in get_children():
 		child.queue_free()
 	_finger_left = null
 	_finger_right = null
 	_vacuum_cup = null
-	if tool == null:
-		return
-	_kind = tool.type_id()
-	match _kind:
-		&"gripper":
-			_build_gripper()
-		&"suction":
-			_build_suction()
-		_:
-			_build_block()
-	refresh(tool)
+	var builder: Callable = _builders.get(kind, _build_block)
+	builder.call()
 
 
-func refresh(tool: Tool) -> void:
-	if tool == null:
-		return
-	var amount := clampf(tool.get_open_amount(), 0.0, 1.0)
-	if _kind == &"gripper" and _finger_left != null:
+## Animates the tool; `open_amount` is the tool's 0..1 value.
+func refresh(open_amount: float) -> void:
+	var amount := clampf(open_amount, 0.0, 1.0)
+	if _finger_left != null and _finger_right != null:
 		var spread := 0.006 + 0.028 * amount
 		_finger_left.position.x = -spread
 		_finger_right.position.x = spread
-	elif _kind == &"suction" and _vacuum_cup != null:
+	if _vacuum_cup != null:
 		var material := _vacuum_cup.material_override as StandardMaterial3D
 		if material != null:
 			material.albedo_color = Color(0.9, 0.55, 0.15).lerp(Color(0.25, 0.8, 0.45), amount)

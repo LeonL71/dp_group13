@@ -34,34 +34,9 @@ func get_actions() -> Array[Dictionary]:
 	]
 
 
-func trigger(action: StringName) -> bool:
-	if state_machine == null:
-		return false
-	return state_machine.handle_event(action, {})
-
-
 func update(delta: float) -> void:
 	amount = move_toward(amount, target_amount, speed * delta)
 	super.update(delta)
-
-
-func is_busy() -> bool:
-	var current_id := get_state_id()
-	return current_id == &"opening" or current_id == &"closing"
-
-
-func get_status() -> String:
-	match get_state_id():
-		&"open":
-			return "gripper open"
-		&"closed":
-			return "gripper closed"
-		&"opening":
-			return "opening..."
-		&"closing":
-			return "closing..."
-		_:
-			return "gripper"
 
 
 func get_open_amount() -> float:

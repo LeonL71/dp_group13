@@ -7,6 +7,10 @@ func get_id() -> StringName:
 	return &"off"
 
 
+func status_text() -> String:
+	return "vacuum off"
+
+
 func on_enter(_payload: Dictionary) -> void:
 	tool.vacuum = false
 

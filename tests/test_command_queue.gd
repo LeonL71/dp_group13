@@ -22,21 +22,25 @@ const DEFINITION := {
 }
 
 var robot: RobotModel
+var registries: Registries
 
 
 func before_each() -> void:
+	registries = make_registries()
 	robot = RobotModel.new()
-	robot.configure(DEFINITION)
+	robot.configure(DEFINITION, registries)
+
+
+func _queue() -> CommandQueue:
+	return CommandQueue.new(registries)
 
 
 func _joint_move(degrees: float) -> Command:
-	var command := CommandLibrary.create(&"joint_move")
-	command.configure({"targets": {"base": degrees}})
-	return command
+	return registries.command_from_dict({"type": "joint_move", "targets": {"base": degrees}})
 
 
 func test_commands_run_in_order() -> void:
-	var queue := CommandQueue.new()
+	var queue := _queue()
 	queue.enqueue(_joint_move(45.0))
 	queue.enqueue(_joint_move(90.0))
 	queue.start()
@@ -48,7 +52,7 @@ func test_commands_run_in_order() -> void:
 
 
 func test_queue_reports_completion() -> void:
-	var queue := CommandQueue.new()
+	var queue := _queue()
 	var collector := EventCollector.new()
 	queue.attach(collector)
 	queue.enqueue(_joint_move(10.0))
@@ -62,7 +66,7 @@ func test_queue_reports_completion() -> void:
 
 
 func test_skip_current_moves_to_next_command() -> void:
-	var queue := CommandQueue.new()
+	var queue := _queue()
 	queue.enqueue(_joint_move(90.0))
 	queue.enqueue(_joint_move(20.0))
 	queue.start()
@@ -75,25 +79,26 @@ func test_skip_current_moves_to_next_command() -> void:
 
 
 func test_pause_and_resume() -> void:
-	var queue := CommandQueue.new()
+	var queue := _queue()
 	queue.enqueue(_joint_move(45.0))
 	queue.start()
 	queue.pause()
 	queue.tick(0.05, robot)
 	assert_almost_eq(robot.get_joint_value_deg(&"base"), 0.0, "paused queue does not execute")
-	queue.start()
+	assert_eq(queue.get_status(), CommandQueue.Status.PAUSED, "status is paused")
+	queue.resume()
 	queue.tick(0.05, robot)
 	assert_true(queue.get_current_command() != null, "resumed queue executes")
 
 
 func test_serialisation_round_trip() -> void:
-	var queue := CommandQueue.new()
+	var queue := _queue()
 	queue.enqueue(_joint_move(30.0))
-	queue.enqueue(CommandLibrary.from_dict({"type": "wait", "duration": 0.5}))
-	queue.enqueue(CommandLibrary.from_dict({"type": "tool", "action": "close"}))
+	queue.enqueue(registries.command_from_dict({"type": "wait", "duration": 0.5}))
+	queue.enqueue(registries.command_from_dict({"type": "tool", "action": "close"}))
 	var saved := queue.to_dict_array()
 
-	var restored := CommandQueue.new()
+	var restored := _queue()
 	restored.load_from_dict_array(saved)
 	assert_eq(restored.size(), 3, "all commands restored")
 	assert_eq(restored.get_command(0).type_id(), &"joint_move", "type preserved")
@@ -102,13 +107,13 @@ func test_serialisation_round_trip() -> void:
 
 
 func test_unknown_command_type_is_dropped() -> void:
-	var queue := CommandQueue.new()
+	var queue := _queue()
 	queue.load_from_dict_array([{"type": "does_not_exist"}])
 	assert_eq(queue.size(), 0, "unknown commands are ignored")
 
 
 func test_descriptions_mark_progress() -> void:
-	var queue := CommandQueue.new()
+	var queue := _queue()
 	queue.enqueue(_joint_move(10.0))
 	queue.enqueue(_joint_move(20.0))
 	queue.start()
@@ -118,7 +123,7 @@ func test_descriptions_mark_progress() -> void:
 
 
 func test_remove_at_keeps_index_consistent() -> void:
-	var queue := CommandQueue.new()
+	var queue := _queue()
 	queue.enqueue(_joint_move(10.0))
 	queue.enqueue(_joint_move(20.0))
 	queue.start()
@@ -127,3 +132,57 @@ func test_remove_at_keeps_index_consistent() -> void:
 	assert_eq(queue.size(), 1, "command removed")
 	assert_eq(queue.get_index(), 0, "index untouched when removing later command")
 
+
+
+func test_status_lifecycle() -> void:
+	var queue := _queue()
+	assert_eq(queue.get_status(), CommandQueue.Status.IDLE, "idle initially")
+	queue.enqueue(_joint_move(10.0))
+	queue.start()
+	assert_eq(queue.get_status(), CommandQueue.Status.RUNNING, "running after start")
+	queue.pause()
+	assert_eq(queue.get_status(), CommandQueue.Status.PAUSED, "paused")
+	queue.resume()
+	for i in 100:
+		queue.tick(0.05, robot)
+		robot.tick(0.05)
+	assert_eq(queue.get_status(), CommandQueue.Status.FINISHED, "finished after the last command")
+	assert_false(queue.is_running(), "not running once finished")
+
+
+func test_pause_keeps_position_and_resume_continues() -> void:
+	var queue := _queue()
+	queue.enqueue(_joint_move(10.0))
+	queue.enqueue(_joint_move(20.0))
+	queue.start()
+	for i in 100:
+		queue.tick(0.05, robot)
+		robot.tick(0.05)
+		if queue.get_index() == 1:
+			break
+	queue.pause()
+	var index := queue.get_index()
+	for i in 50:
+		queue.tick(0.05, robot)
+	assert_eq(queue.get_index(), index, "a paused queue does not advance")
+	queue.resume()
+	assert_eq(queue.get_index(), index, "resume continues where it stopped")
+
+
+func test_pause_is_ignored_unless_running() -> void:
+	var queue := _queue()
+	queue.enqueue(_joint_move(10.0))
+	queue.pause()
+	assert_eq(queue.get_status(), CommandQueue.Status.IDLE, "idle queue cannot be paused")
+	queue.resume()
+	assert_eq(queue.get_status(), CommandQueue.Status.IDLE, "idle queue cannot be resumed")
+
+
+func test_load_drops_commands_that_do_not_fit_the_robot() -> void:
+	var queue := _queue()
+	var loaded := queue.load_from_dict_array([
+		{"type": "joint_move", "targets": {"base": 10.0}},
+		{"type": "joint_move", "targets": {"no_such_joint": 10.0}},
+	], robot)
+	assert_eq(loaded, 1, "only the valid command is kept")
+	assert_eq(queue.size(), 1, "queue holds one command")

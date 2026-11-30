@@ -13,7 +13,11 @@ func on_update(_delta: float) -> void:
 
 
 func on_event(event: StringName, _payload: Dictionary) -> bool:
-	if event == &"estop":
-		change_state(&"fault")
-		return true
+	match event:
+		&"estop":
+			change_state(&"fault")
+			return true
+		&"home":
+			change_state(&"homing")
+			return true
 	return false

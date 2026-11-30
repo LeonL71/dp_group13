@@ -7,7 +7,7 @@ class_name MotionProfile
 extends RefCounted
 
 
-func get_id() -> StringName:
+func type_id() -> StringName:
 	return &"base"
 
 

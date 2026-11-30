@@ -1,9 +1,13 @@
 ## Observer + ring buffer: samples every sensor on each robot tick and keeps a
 ## short history per channel for the graphs and for CSV export.
+##
+## It is an observer of the robot, never a subject: nobody listens to the
+## recorder, the graph simply reads the history it exposes. The simulation runs
+## at a fixed 120 Hz, so 480 samples are the last four seconds.
 class_name TelemetryRecorder
-extends Observable
+extends RefCounted
 
-const DEFAULT_CAPACITY := 240
+const DEFAULT_CAPACITY := 480
 
 var capacity := DEFAULT_CAPACITY
 var _sensors: Array[Sensor] = []
@@ -26,7 +30,7 @@ func add_sensor(sensor: Sensor) -> void:
 
 ## Observer callback. The recorder listens to the robot, never the other way
 ## around, so the model stays unaware of telemetry.
-func on_event(event: StringName, _payload: Dictionary = {}) -> void:
+func on_notify(event: StringName, _payload: Dictionary = {}) -> void:
 	if event == &"robot_ticked":
 		sample()
 
@@ -43,7 +47,6 @@ func sample() -> void:
 			if buffer.size() > capacity:
 				buffer.pop_front()
 	sample_count += 1
-	notify(&"sampled", {"channels": _history.size()})
 
 
 func get_channel_ids() -> Array[StringName]:
@@ -75,7 +78,6 @@ func clear() -> void:
 	for channel in _history.keys():
 		_history[channel] = []
 	sample_count = 0
-	notify(&"cleared", {})
 
 
 ## CSV snapshot of the recorded history (used by the "Export CSV" button).

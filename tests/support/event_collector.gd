@@ -6,7 +6,7 @@ var events: Array[StringName] = []
 var payloads: Array[Dictionary] = []
 
 
-func on_event(event: StringName, payload: Dictionary) -> void:
+func on_notify(event: StringName, payload: Dictionary) -> void:
 	events.append(event)
 	payloads.append(payload)
 

@@ -7,6 +7,14 @@ func get_id() -> StringName:
 	return &"closing"
 
 
+func status_text() -> String:
+	return "closing..."
+
+
+func is_transitional() -> bool:
+	return true
+
+
 func on_enter(_payload: Dictionary) -> void:
 	gripper.target_amount = 0.0
 

@@ -12,7 +12,7 @@ func execute(robot: RobotModel) -> void:
 
 
 func update(_delta: float, robot: RobotModel) -> bool:
-	return not robot.is_moving() and robot.get_state_id() != &"homing"
+	return not robot.is_moving() and not robot.is_homing()
 
 
 func describe() -> String:

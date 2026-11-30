@@ -1,32 +1,37 @@
-## Renders a RobotModel in 3D.
+## Renders the simulation in 3D.
 ##
-## The view is a pure observer of the model: it creates one pivot node per joint
-## from the definition's `visual` block and copies each joint's local transform
-## every frame. Joints and tools are never hard-coded, so a new robot definition
-## or an extra joint shows up without touching this file.
+## The view builds one pivot node per joint from `RobotSpec` (the joint's
+## presentation block) and copies the joint transforms of the current
+## `SimulationSnapshot` every frame. It never touches `RobotModel` directly, and
+## it subscribes to the simulation for the one discrete change it must react to:
+## `tool_changed` rebuilds the tool visuals (continuous values are polled).
 class_name RobotView
 extends Node3D
 
-var _robot: RobotModel
+var _simulation: Simulation
 var _pivots: Array[Node3D] = []
 var _tool_mount: Node3D
 var _tool_view: ToolView
-var _selection_ring: MeshInstance3D
+var _tool_dirty := false
 
 
-func build(robot: RobotModel) -> void:
+func build(simulation: Simulation) -> void:
 	for child in get_children():
 		child.queue_free()
 	_pivots.clear()
-	_robot = robot
-	if robot == null:
+	_simulation = simulation
+	if simulation == null:
 		return
+	simulation.attach(self)
 
+	var spec := simulation.spec
+	var snap := simulation.snapshot()
 	var parent: Node3D = self
-	for joint in robot.joints:
+	for i in spec.joints.size():
+		var joint: Dictionary = spec.joints[i]
 		var pivot := Node3D.new()
-		pivot.name = "joint_" + String(joint.id)
-		pivot.transform = joint.get_local_transform()
+		pivot.name = "joint_" + String(joint["id"])
+		pivot.transform = snap.joint_transforms[i]
 		parent.add_child(pivot)
 		_build_joint_visual(joint, pivot)
 		_pivots.append(pivot)
@@ -34,43 +39,53 @@ func build(robot: RobotModel) -> void:
 
 	_tool_mount = Node3D.new()
 	_tool_mount.name = "tool_mount"
-	_tool_mount.position = robot.tool_mount
+	_tool_mount.position = spec.tool_mount
 	parent.add_child(_tool_mount)
 
 	_tool_view = ToolView.new()
 	_tool_view.name = "ToolView"
 	_tool_mount.add_child(_tool_view)
-	_tool_view.setup(robot.get_active_tool())
+	_tool_view.setup(snap.tool_type)
 
-	_build_stage(robot)
-	refresh()
+	_build_stage()
+	refresh(snap)
 
 
-## Copies the model state into the scene graph. Called once per frame.
-func refresh() -> void:
-	if _robot == null:
+## Observer callback (the simulation relays `tool_changed`).
+func on_notify(event: StringName, _payload: Dictionary) -> void:
+	if event == &"tool_changed":
+		_tool_dirty = true
+
+
+## Copies the snapshot into the scene graph. Called once per frame.
+func refresh(snap: SimulationSnapshot) -> void:
+	if _simulation == null:
 		return
-	for i in _robot.joints.size():
-		_pivots[i].transform = _robot.joints[i].get_local_transform()
+	for i in mini(_pivots.size(), snap.joint_transforms.size()):
+		_pivots[i].transform = snap.joint_transforms[i]
 	if _tool_view != null:
-		_tool_view.refresh(_robot.get_active_tool())
+		if _tool_dirty:
+			_tool_dirty = false
+			_tool_view.setup(snap.tool_type)
+		_tool_view.refresh(snap.tool_open_amount)
 
 
-func _build_joint_visual(joint: Joint, pivot: Node3D) -> void:
-	var visual: Dictionary = joint.visual
+func _build_joint_visual(joint: Dictionary, pivot: Node3D) -> void:
+	var visual: Dictionary = joint.get("visual", {})
 	if visual.is_empty():
 		return
+	var joint_id := String(joint["id"])
 	var offset := _vec3(visual.get("offset", [0.0, 0.0, 0.0]))
 	var color := Color.html(String(visual.get("color", "b8c0c8")))
 	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.name = "mesh_" + String(joint.id)
+	mesh_instance.name = "mesh_" + joint_id
 	mesh_instance.mesh = _make_mesh(visual)
 	mesh_instance.material_override = _make_material(color)
 	mesh_instance.position = offset
 	pivot.add_child(mesh_instance)
 
 	# A hub disc marks the rotation axis so the joint structure is readable.
-	if joint.kind == Joint.Kind.ROTATIONAL:
+	if not bool(joint.get("prismatic", false)):
 		var hub := MeshInstance3D.new()
 		hub.mesh = _cylinder_mesh(0.018, 0.028)
 		hub.material_override = _make_material(Color(0.16, 0.19, 0.23))
@@ -104,7 +119,7 @@ func _make_material(color: Color) -> StandardMaterial3D:
 	return material
 
 
-func _build_stage(_robot: RobotModel) -> void:
+func _build_stage() -> void:
 	var floor_mesh := MeshInstance3D.new()
 	floor_mesh.name = "Floor"
 	var plane := PlaneMesh.new()
@@ -123,21 +138,19 @@ func _build_stage(_robot: RobotModel) -> void:
 	var pedestal := MeshInstance3D.new()
 	pedestal.name = "Pedestal"
 	pedestal.mesh = _cylinder_mesh(0.16, 0.02)
-	var pedestal_material := _make_material(Color(0.20, 0.23, 0.27))
-	pedestal.material_override = pedestal_material
+	pedestal.material_override = _make_material(Color(0.20, 0.23, 0.27))
 	pedestal.position = Vector3(0.0, -0.01, 0.0)
 	add_child(pedestal)
 
 
-
-func _add_marker(marker_name: String, position: Vector3, color: Color) -> void:
+func _add_marker(marker_name: String, marker_position: Vector3, color: Color) -> void:
 	var marker := MeshInstance3D.new()
 	marker.name = marker_name
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.07, 0.03, 0.07)
 	marker.mesh = mesh
 	marker.material_override = _make_material(color)
-	marker.position = position
+	marker.position = marker_position
 	add_child(marker)
 
 

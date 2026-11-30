@@ -17,7 +17,11 @@ func on_update(_delta: float) -> void:
 
 
 func on_event(event: StringName, _payload: Dictionary) -> bool:
-	if event == &"estop":
-		change_state(&"fault")
-		return true
+	match event:
+		&"estop":
+			change_state(&"fault")
+			return true
+		&"home":
+			# Already on the way home: the request is satisfied.
+			return true
 	return false

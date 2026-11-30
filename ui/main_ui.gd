@@ -1,6 +1,7 @@
 ## Root of the GUI layer: lays out the panels over the 3D viewport.
 ##
-## The UI is a pure view + controller over the Simulation model. It never owns
+## The UI is a pure view + controller over the Simulation facade. It reads the
+## per-frame `SimulationSnapshot`, sends commands to `Simulation` and never owns
 ## robot state, which is why the same model runs in the headless tests.
 class_name MainUI
 extends Control
@@ -55,8 +56,8 @@ func setup(sim: Simulation) -> void:
 	add_child(_paused_label)
 
 
-func refresh() -> void:
-	control_panel.refresh()
-	queue_panel.refresh()
+func refresh(snap: SimulationSnapshot) -> void:
+	control_panel.refresh(snap)
+	queue_panel.refresh(snap)
 	graph.refresh()
-	_paused_label.visible = simulation.paused
+	_paused_label.visible = snap.paused

@@ -3,13 +3,25 @@
 ## Tools own a StateMachine, so adding a new grip type means: subclass Tool,
 ## describe its states, list its GUI actions and drop the file into
 ## `core/robot/tools/`. Neither the GUI nor the controller changes.
+##
+## `get_status()` and `is_busy()` are answered by the ACTIVE STATE
+## (`State.status_text()` / `State.is_transitional()`), so a tool never switches on
+## state ids and a new state brings its own wording.
 class_name Tool
 extends RefCounted
 
 var id: StringName = &"tool"
 var display_name: String = "Tool"
-var robot: RobotModel = null
 var state_machine: StateMachine = null
+
+var _robot_ref: WeakRef = null
+
+## The robot this tool is mounted on (held weakly: the robot owns its tools).
+var robot: RobotModel:
+	get:
+		return _robot_ref.get_ref() if _robot_ref != null else null
+	set(value):
+		_robot_ref = weakref(value) if value != null else null
 
 
 ## Registry id, used by robot definitions ("tool": "gripper").
@@ -29,21 +41,27 @@ func get_actions() -> Array[Dictionary]:
 
 
 ## Executes one of `get_actions()`.
-func trigger(_action: StringName) -> bool:
-	return false
+func trigger(action: StringName) -> bool:
+	if state_machine == null:
+		return false
+	return state_machine.handle_event(action, {})
 
 
-func update(_delta: float) -> void:
+func update(delta: float) -> void:
 	if state_machine != null:
-		state_machine.update(_delta)
+		state_machine.update(delta)
 
 
+## True while the tool is travelling between two stable states.
 func is_busy() -> bool:
-	return false
+	return state_machine != null and state_machine.is_transitional()
 
 
 func get_status() -> String:
-	return "ready"
+	if state_machine == null:
+		return "ready"
+	var text := state_machine.get_status_text()
+	return text if not text.is_empty() else "ready"
 
 
 ## 0..1 value used by the 3D view to animate the tool (finger opening etc.).

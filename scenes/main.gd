@@ -1,12 +1,15 @@
-## Application entry point: wires the model, the 3D view and the GUI together.
+## Application entry point and composition root.
 ##
-## This is the only file that knows about all three MVC parts. Everything below
-## it (core) is engine independent, everything beside it (scenes/ui) is a view.
+## This is the only file that knows about all MVC parts and about the `io/`
+## layer: it loads the robot definition and the plug-in registries, injects them
+## into the model and hands the finished model to the 3D view and the GUI.
+## Everything in `core/` is engine independent, everything beside this file
+## (scenes/ui) is a view or a controller.
 extends Node3D
 
 const ROBOT_ID := &"dobot_magician"
 const NUDGE_SPEED := 1.4  # rad/s while a key is held
-const MAX_STEP := 0.05
+const MAX_KEY_STEP := 0.05
 
 const KEY_BINDINGS := {
 	KEY_Q: {"joint": &"base", "direction": -1.0},
@@ -30,13 +33,17 @@ var ui: MainUI
 func _ready() -> void:
 	_build_environment()
 
+	var definition := RobotLoader.load_definition(ROBOT_ID)
+	if definition.is_empty():
+		push_error("Main: no robot definition found in %s" % RobotLoader.DIRECTORY)
+		return
 	simulation = Simulation.new()
-	simulation.setup(ROBOT_ID)
+	simulation.setup(definition, RegistryLoader.load_default())
 
 	robot_view = RobotView.new()
 	robot_view.name = "RobotView"
 	add_child(robot_view)
-	robot_view.build(simulation.robot)
+	robot_view.build(simulation)
 
 	camera = OrbitCamera.new()
 	camera.name = "Camera3D"
@@ -51,15 +58,17 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var step := minf(delta, MAX_STEP)
-	_handle_continuous_input(step)
-	simulation.tick(step)
-	robot_view.refresh()
-	ui.refresh()
+	if simulation == null:
+		return
+	_handle_continuous_input(minf(delta, MAX_KEY_STEP))
+	simulation.advance(delta)
+	var snapshot := simulation.snapshot()
+	robot_view.refresh(snapshot)
+	ui.refresh(snapshot)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventKey):
+	if simulation == null or not (event is InputEventKey):
 		return
 	var key_event := event as InputEventKey
 	if not key_event.pressed or key_event.echo:
@@ -70,12 +79,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_G:
 			simulation.trigger_tool_action(&"toggle")
 		KEY_P:
-			simulation.paused = not simulation.paused
+			simulation.toggle_pause()
 		KEY_1, KEY_2, KEY_3, KEY_4:
-			var strategy_ids := StrategyLibrary.get_type_ids()
+			var strategies := simulation.spec.strategies
 			var index := key_event.physical_keycode - KEY_1
-			if index >= 0 and index < strategy_ids.size():
-				simulation.set_strategy(strategy_ids[index])
+			if index >= 0 and index < strategies.size():
+				simulation.set_strategy(strategies[index]["id"])
 
 
 func _handle_continuous_input(delta: float) -> void:

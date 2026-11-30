@@ -1,6 +1,9 @@
 ## Demonstration strategy: plays a pick-and-place program in a loop.
+##
+## This is the only strategy that restarts the queue by itself - looping is its
+## whole purpose. It still respects a paused queue, so Pause and E-Stop work.
 class_name AutoCycleStrategy
-extends ControlStrategy
+extends ProgramStrategy
 
 var repetitions := 0
 
@@ -16,22 +19,24 @@ func type_id() -> StringName:
 
 func on_enter() -> void:
 	repetitions = 0
-	if simulation == null:
-		return
-	if simulation.queue.is_empty():
+	super.on_enter()
+
+
+func _on_entered() -> void:
+	if context.queue.is_empty():
 		_load_program()
 
 
-func update(delta: float) -> void:
-	if simulation == null:
+func _prepare_queue() -> void:
+	var queue := context.queue
+	var status := queue.get_status()
+	if status != CommandQueue.Status.IDLE and status != CommandQueue.Status.FINISHED:
 		return
-	if not simulation.queue.is_running():
-		if simulation.queue.is_empty():
-			_load_program()
-		simulation.queue.start()
-		repetitions += 1
-	simulation.queue.tick(delta, simulation.robot)
+	if queue.is_empty():
+		_load_program()
+	queue.start()
+	repetitions += 1
 
 
 func _load_program() -> void:
-	simulation.queue.load_from_dict_array(Programs.pick_and_place_program())
+	context.queue.load_from_dict_array(Programs.pick_and_place_program(), context.robot)

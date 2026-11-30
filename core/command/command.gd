@@ -37,6 +37,8 @@ func to_dict() -> Dictionary:
 	return {"type": String(type_id())}
 
 
-## False when the command does not apply to the current robot (e.g. unknown joint).
+## False when the command does not apply to the given robot (e.g. unknown joint).
+## `Simulation` and `CommandQueue.load_from_dict_array` use it to reject such commands
+## instead of silently queueing something that can never do anything.
 func is_valid_for(_robot: RobotModel) -> bool:
 	return true

@@ -1,8 +1,9 @@
 ## A single degree of freedom of the robot.
 ##
 ## A joint owns a value (angle in radians or displacement in metres), a target
-## and the motion limits. The joint is pure data + arithmetic; the 3D view reads
-## it, it never touches the scene tree itself.
+## and the motion limits. The joint is pure data + arithmetic; it knows nothing
+## about how it is drawn (presentation data stays in the robot definition and is
+## read by the views through `RobotSpec`).
 class_name Joint
 extends RefCounted
 
@@ -27,9 +28,6 @@ var value := 0.0
 var target := 0.0
 ## Motion profile used to shape the interpolation towards `target`.
 var profile: MotionProfile = LinearProfile.new()
-## Presentation data for the 3D view (mesh type, size, colour). The core logic
-## never reads it, which keeps the model independent from the renderer.
-var visual: Dictionary = {}
 
 
 func _init(config: Dictionary = {}) -> void:
@@ -46,7 +44,6 @@ func apply_config(config: Dictionary) -> void:
 	min_value = float(config.get("min", -PI))
 	max_value = float(config.get("max", PI))
 	max_speed = float(config.get("max_speed", 1.5))
-	visual = config.get("visual", {})
 	value = clampf(float(config.get("value", 0.0)), min_value, max_value)
 	target = value
 

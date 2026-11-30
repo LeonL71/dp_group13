@@ -8,7 +8,15 @@ extends RefCounted
 
 var id: StringName = &"sensor"
 var display_name := "Sensor"
-var robot: RobotModel = null
+var _robot_ref: WeakRef = null
+
+## The robot this sensor reads (held weakly: the simulation owns the sensors and
+## the robot, a strong reference here would only create a cycle).
+var robot: RobotModel:
+	get:
+		return _robot_ref.get_ref() if _robot_ref != null else null
+	set(value):
+		_robot_ref = weakref(value) if value != null else null
 var channels: Array[StringName] = []
 ## channel -> human readable label (used by the graph legend).
 var labels: Dictionary = {}

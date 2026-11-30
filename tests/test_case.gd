@@ -33,6 +33,37 @@ func after_each() -> void:
 	pass
 
 
+# --- Fixtures ---------------------------------------------------------------
+# The core has no hidden globals: every fixture builds its own registries, exactly
+# like the composition root in `scenes/main.gd` does.
+
+func make_registries() -> Registries:
+	return RegistryLoader.load_default()
+
+
+func make_robot(definition: Dictionary) -> RobotModel:
+	var robot := RobotModel.new()
+	robot.configure(definition, make_registries())
+	return robot
+
+
+## The robot of a stored definition (e.g. the Dobot Magician).
+func build_robot(robot_id: StringName = &"dobot_magician") -> RobotModel:
+	return make_robot(RobotLoader.load_definition(robot_id))
+
+
+func make_simulation(robot_id: StringName = &"dobot_magician") -> Simulation:
+	var simulation := Simulation.new()
+	simulation.setup(RobotLoader.load_definition(robot_id), make_registries())
+	return simulation
+
+
+## Runs `seconds` of simulated time in fixed steps.
+func run_for(simulation: Simulation, seconds: float) -> void:
+	for i in int(seconds / Simulation.FIXED_DT):
+		simulation.tick(Simulation.FIXED_DT)
+
+
 # --- Assertions -------------------------------------------------------------
 
 func assert_true(condition: bool, message: String) -> void:

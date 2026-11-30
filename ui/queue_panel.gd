@@ -1,7 +1,9 @@
 ## View + Controller for the command queue, programs and telemetry export.
 ##
-## The panel only talks to the Simulation facade: it never touches the queue's
-## command objects directly, it just mirrors what the model reports.
+## The panel talks to the `Simulation` facade only. The command list is rebuilt
+## when the simulation relays `queue_changed` (push); the cheap status line and the
+## tool action picker follow the per-frame snapshot (poll). Reading and writing
+## program and CSV files is delegated to the `io/` classes.
 class_name QueuePanel
 extends PanelContainer
 
@@ -18,14 +20,25 @@ var _program_ids: Array[String] = []
 var _demo_picker: OptionButton
 var _demo_ids: Array[StringName] = []
 var _message: Label
-var _signature := ""
+var _list_dirty := true
 
 
 func setup(sim: Simulation) -> void:
 	simulation = sim
 	_build()
 	_refresh_program_list()
-	refresh()
+	simulation.attach(self)
+	refresh(simulation.snapshot())
+
+
+## Observer callback for the events the simulation relays from the queue.
+func on_notify(event: StringName, _payload: Dictionary) -> void:
+	match event:
+		&"queue_changed":
+			_list_dirty = true
+		&"queue_finished":
+			if simulation.get_strategy_id() == &"queue":
+				_notify("Queue finished.")
 
 
 func _build() -> void:
@@ -88,13 +101,15 @@ func _build() -> void:
 	run_button.pressed.connect(_on_run)
 	var pause_button := UITheme.button("Pause", UITheme.ACCENT)
 	pause_button.pressed.connect(_on_pause)
+	var resume_button := UITheme.button("Resume", UITheme.OK)
+	resume_button.pressed.connect(_on_resume)
 	var skip_button := UITheme.button("Skip")
 	skip_button.pressed.connect(_on_skip)
 	var delete_button := UITheme.button("Delete")
 	delete_button.pressed.connect(_on_delete)
 	var clear_button := UITheme.button("Clear", UITheme.DANGER)
 	clear_button.pressed.connect(_on_clear)
-	for button in [run_button, pause_button, skip_button, delete_button, clear_button]:
+	for button in [run_button, pause_button, resume_button, skip_button, delete_button, clear_button]:
 		playback_row.add_child(button)
 	column.add_child(playback_row)
 	column.add_child(UITheme.separator())
@@ -149,43 +164,36 @@ func _build() -> void:
 
 # --- View refresh -----------------------------------------------------------
 
-func refresh() -> void:
-	var queue := simulation.queue
-	var descriptions := queue.get_descriptions()
-	var signature := "|".join(descriptions) + "#%d#%s" % [queue.get_index(), str(queue.is_running())]
-	if signature != _signature:
-		_signature = signature
-		var selection := _list.get_selected_items()
-		_list.clear()
-		for description in descriptions:
-			_list.add_item(description)
-		if not selection.is_empty():
-			var index: int = mini(selection[0], _list.item_count - 1)
-			if index >= 0:
-				_list.select(index)
-
-	var state := "idle"
-	if queue.is_running():
-		state = "running"
-	elif not queue.is_empty():
-		state = "paused"
-	_queue_status.text = "%d command%s · %s" % [queue.size(), "" if queue.size() == 1 else "s", state]
-	_sync_action_picker()
+func refresh(snap: SimulationSnapshot) -> void:
+	if _list_dirty:
+		_list_dirty = false
+		_rebuild_list()
+	var plural := "" if snap.queue_size == 1 else "s"
+	_queue_status.text = "%d command%s · %s" % [snap.queue_size, plural, snap.queue_status_text]
+	_sync_action_picker(snap)
 
 
-func _sync_action_picker() -> void:
-	var tool := simulation.robot.get_active_tool()
-	if tool == null:
-		return
-	var actions := tool.get_actions()
+func _rebuild_list() -> void:
+	var lines := simulation.get_queue_lines()
+	var selection := _list.get_selected_items()
+	_list.clear()
+	for line in lines:
+		_list.add_item(line)
+	if not selection.is_empty():
+		var index: int = mini(selection[0], _list.item_count - 1)
+		if index >= 0:
+			_list.select(index)
+
+
+func _sync_action_picker(snap: SimulationSnapshot) -> void:
 	var ids: Array[StringName] = []
-	for action in actions:
+	for action in snap.tool_actions:
 		ids.append(StringName(action.get("id", "")))
 	if ids == _action_ids:
 		return
 	_action_ids = ids
 	_action_picker.clear()
-	for action in actions:
+	for action in snap.tool_actions:
 		_action_picker.add_item(String(action.get("label", "")))
 
 
@@ -213,8 +221,7 @@ func _on_add_pose() -> void:
 
 
 func _on_add_wait() -> void:
-	var command := CommandLibrary.from_dict({"type": "wait", "duration": _wait_spin.value})
-	if simulation.enqueue(command):
+	if simulation.enqueue_dict({"type": "wait", "duration": _wait_spin.value}):
 		_notify("Added a %.1fs wait." % _wait_spin.value)
 
 
@@ -222,8 +229,7 @@ func _on_add_tool_action() -> void:
 	if _action_picker.selected < 0 or _action_picker.selected >= _action_ids.size():
 		return
 	var action := _action_ids[_action_picker.selected]
-	var command := CommandLibrary.from_dict({"type": "tool", "action": String(action)})
-	if simulation.enqueue(command):
+	if simulation.enqueue_dict({"type": "tool", "action": String(action)}):
 		_notify("Added tool step '%s'." % String(action))
 
 
@@ -235,6 +241,11 @@ func _on_run() -> void:
 func _on_pause() -> void:
 	simulation.pause_queue()
 	_notify("Queue paused.")
+
+
+func _on_resume() -> void:
+	simulation.resume_queue()
+	_notify("Queue resumed.")
 
 
 func _on_skip() -> void:
@@ -262,7 +273,7 @@ func _on_save() -> void:
 	if program_name.is_empty():
 		_notify("Enter a program name first.")
 		return
-	var error := simulation.save_program(program_name)
+	var error := ProgramStore.save_program(program_name, simulation.export_program())
 	if error == OK:
 		_refresh_program_list()
 		_notify("Saved '%s' to user://programs." % program_name)
@@ -274,23 +285,27 @@ func _on_load() -> void:
 	var index := _program_picker.selected
 	if index < 0 or index >= _program_ids.size():
 		return
-	var path := ProgramStore.DEFAULT_DIRECTORY.path_join(_program_ids[index] + ".json")
-	if simulation.load_program(path):
-		_notify("Loaded '%s'." % _program_ids[index])
-	else:
+	var data := ProgramStore.load_program(ProgramStore.path_for(_program_ids[index]))
+	if data.is_empty():
 		_notify("Could not load that program.")
+		return
+	var loaded := simulation.load_program_data(data.get("commands", []))
+	_notify("Loaded '%s' (%d commands)." % [_program_ids[index], loaded])
 
 
 func _on_load_demo() -> void:
 	var index := _demo_picker.selected
 	if index < 0 or index >= _demo_ids.size():
 		return
-	simulation.enqueue_program(Programs.get_program(_demo_ids[index]))
-	_notify("Demo program added to the queue.")
+	var rejected := simulation.enqueue_program(Programs.get_program(_demo_ids[index]))
+	if rejected == 0:
+		_notify("Demo program added to the queue.")
+	else:
+		_notify("Demo added, %d step(s) do not apply to this robot." % rejected)
 
 
 func _on_export_csv() -> void:
-	var path := simulation.export_telemetry_csv()
+	var path := TelemetryExporter.write_csv(simulation.telemetry.to_csv())
 	if path.is_empty():
 		_notify("Could not write the CSV file.")
 	else:

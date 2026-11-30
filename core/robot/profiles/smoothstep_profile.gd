@@ -3,7 +3,7 @@ class_name SmoothstepProfile
 extends MotionProfile
 
 
-func get_id() -> StringName:
+func type_id() -> StringName:
 	return &"smoothstep"
 
 

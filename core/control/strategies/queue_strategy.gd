@@ -1,6 +1,10 @@
-## Executes the recorded command queue step by step.
+## Executes the recorded command queue step by step, once.
+##
+## A finished program stays finished (press Run to replay it) and a paused queue
+## stays paused. Commands that are queued while this mode is active and the queue
+## is idle start immediately.
 class_name QueueStrategy
-extends ControlStrategy
+extends ProgramStrategy
 
 
 func _init() -> void:
@@ -12,16 +16,13 @@ func type_id() -> StringName:
 	return &"queue"
 
 
-func on_enter() -> void:
-	if simulation == null:
-		return
-	if not simulation.queue.is_empty() and not simulation.queue.is_running():
-		simulation.queue.start()
+func _on_entered() -> void:
+	var queue := context.queue
+	if queue.get_status() != CommandQueue.Status.RUNNING and not queue.is_empty():
+		queue.start()
 
 
-func update(delta: float) -> void:
-	if simulation == null:
-		return
-	if not simulation.queue.is_empty() and not simulation.queue.is_running():
-		simulation.queue.start()
-	simulation.queue.tick(delta, simulation.robot)
+func _prepare_queue() -> void:
+	var queue := context.queue
+	if queue.get_status() == CommandQueue.Status.IDLE and not queue.is_empty():
+		queue.start()

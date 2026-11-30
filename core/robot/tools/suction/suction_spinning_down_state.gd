@@ -7,6 +7,14 @@ func get_id() -> StringName:
 	return &"spinning_down"
 
 
+func status_text() -> String:
+	return "changing vacuum..."
+
+
+func is_transitional() -> bool:
+	return true
+
+
 func on_enter(_payload: Dictionary) -> void:
 	tool.vacuum = false
 

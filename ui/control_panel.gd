@@ -1,15 +1,19 @@
 ## View + Controller for manual control, the control strategy and the tool.
 ##
-## Everything in here is derived from the model: joint sliders, tool buttons and
-## the strategy list are built from the robot definition and the extension
-## registry, so a new joint, tool or strategy appears here automatically.
+## Everything in here is derived from the model's `RobotSpec` (static: joint
+## sliders, tool and strategy lists are built from it, so a new joint, tool or
+## strategy appears automatically) and from the per-frame `SimulationSnapshot`
+## (dynamic values). Input goes back to the `Simulation` facade; the panel never
+## sees a joint, a tool or a strategy object.
 class_name ControlPanel
 extends PanelContainer
 
 var simulation: Simulation
+var _spec: RobotSpec
 var _strategy_selector: OptionButton
 var _strategy_ids: Array[StringName] = []
 var _strategy_description: Label
+## One entry per joint, in chain order: {slider: HSlider, label: Label}
 var _joint_rows: Array[Dictionary] = []
 var _tool_selector: OptionButton
 var _tool_actions: HFlowContainer
@@ -22,8 +26,16 @@ var _notice: Label
 
 func setup(sim: Simulation) -> void:
 	simulation = sim
+	_spec = sim.spec
 	_build()
-	refresh()
+	simulation.attach(self)
+	refresh(simulation.snapshot())
+
+
+## Observer callback: a stale hint disappears when the control mode changes.
+func on_notify(event: StringName, _payload: Dictionary) -> void:
+	if event == &"strategy_changed":
+		set_notice("")
 
 
 func _build() -> void:
@@ -39,17 +51,16 @@ func _build() -> void:
 	margin.add_child(column)
 
 	column.add_child(UITheme.heading("Arm control"))
-	column.add_child(UITheme.hint(simulation.robot.display_name))
+	column.add_child(UITheme.hint(_spec.robot_name))
 	column.add_child(UITheme.separator())
 
 	# --- Control strategy ---------------------------------------------------
 	column.add_child(UITheme.section("Control strategy"))
 	_strategy_selector = OptionButton.new()
 	UITheme.style_option(_strategy_selector)
-	_strategy_ids = StrategyLibrary.get_type_ids()
-	for strategy_id in _strategy_ids:
-		var probe := StrategyLibrary.create(strategy_id, simulation)
-		_strategy_selector.add_item(probe.display_name)
+	for info in _spec.strategies:
+		_strategy_ids.append(info["id"])
+		_strategy_selector.add_item(String(info["name"]))
 	_strategy_selector.item_selected.connect(_on_strategy_selected)
 	column.add_child(_strategy_selector)
 	_strategy_description = UITheme.hint("")
@@ -58,7 +69,7 @@ func _build() -> void:
 
 	# --- Joint sliders ------------------------------------------------------
 	column.add_child(UITheme.section("Joints"))
-	for joint in simulation.robot.joints:
+	for joint in _spec.joints:
 		column.add_child(_build_joint_row(joint))
 	column.add_child(UITheme.separator())
 
@@ -66,8 +77,8 @@ func _build() -> void:
 	column.add_child(UITheme.section("End effector"))
 	_tool_selector = OptionButton.new()
 	UITheme.style_option(_tool_selector)
-	for tool in simulation.robot.tools:
-		_tool_selector.add_item("%s (%s)" % [tool.display_name, String(tool.type_id())])
+	for tool_info in _spec.tools:
+		_tool_selector.add_item("%s (%s)" % [tool_info["name"], String(tool_info["type"])])
 	_tool_selector.item_selected.connect(_on_tool_selected)
 	column.add_child(_tool_selector)
 
@@ -108,12 +119,12 @@ func _build() -> void:
 	))
 
 
-func _build_joint_row(joint: Joint) -> Control:
+func _build_joint_row(joint: Dictionary) -> Control:
 	var row := VBoxContainer.new()
 	row.add_theme_constant_override("separation", 0)
 
 	var header := HBoxContainer.new()
-	var name_label := UITheme.value_label(joint.display_name)
+	var name_label := UITheme.value_label(String(joint["name"]))
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var value := UITheme.value_label("0.0°")
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -122,15 +133,14 @@ func _build_joint_row(joint: Joint) -> Control:
 	row.add_child(header)
 
 	var slider := HSlider.new()
-	slider.min_value = rad_to_deg(joint.min_value)
-	slider.max_value = rad_to_deg(joint.max_value)
+	slider.min_value = float(joint["min_deg"])
+	slider.max_value = float(joint["max_deg"])
 	slider.step = 0.5
-	slider.value = rad_to_deg(joint.value)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.value_changed.connect(_on_slider_changed.bind(joint.id))
+	slider.value_changed.connect(_on_slider_changed.bind(joint["id"]))
 	row.add_child(slider)
 
-	_joint_rows.append({"joint": joint, "slider": slider, "label": value})
+	_joint_rows.append({"slider": slider, "label": value})
 	return row
 
 
@@ -148,62 +158,50 @@ func _add_status_row(column: VBoxContainer, caption: String) -> Label:
 
 # --- View refresh -----------------------------------------------------------
 
-func refresh() -> void:
-	var robot := simulation.robot
-	for entry in _joint_rows:
-		var joint: Joint = entry["joint"]
+func refresh(snap: SimulationSnapshot) -> void:
+	for i in mini(_joint_rows.size(), snap.joint_values_deg.size()):
+		var entry := _joint_rows[i]
 		var slider: HSlider = entry["slider"]
+		var degrees := snap.joint_values_deg[i]
 		# Do not fight the user while a slider is being dragged.
 		if not slider.has_focus():
-			slider.set_value_no_signal(rad_to_deg(joint.value))
+			slider.set_value_no_signal(degrees)
 		var label: Label = entry["label"]
-		label.text = "%.1f°" % rad_to_deg(joint.value)
-		label.add_theme_color_override("font_color", UITheme.ACCENT if joint.is_moving() else UITheme.PAPER)
+		label.text = "%.1f°" % degrees
+		label.add_theme_color_override("font_color", UITheme.ACCENT if snap.joint_moving[i] else UITheme.PAPER)
 
-	_state_value.text = String(robot.get_state_id()).capitalize()
-	_state_value.add_theme_color_override(
-		"font_color",
-		UITheme.DANGER if robot.get_state_id() == &"fault" else UITheme.PAPER
-	)
+	_state_value.text = snap.robot_state_text
+	_state_value.add_theme_color_override("font_color", UITheme.DANGER if snap.robot_frozen else UITheme.PAPER)
+	_tool_value.text = snap.tool_status
+	_mode_value.text = snap.strategy_name if not snap.strategy_name.is_empty() else "—"
 
-	var tool := robot.get_active_tool()
-	if tool != null:
-		_tool_value.text = tool.get_status()
-	if _strategy_selector.selected >= 0:
-		_mode_value.text = simulation.strategy.display_name if simulation.strategy != null else "—"
-
-	_sync_strategy_selector()
-	_sync_tool_selector()
-	_sync_tool_actions()
+	_sync_strategy_selector(snap)
+	_sync_tool_selector(snap)
+	_sync_tool_actions(snap)
 
 
-func _sync_strategy_selector() -> void:
-	var current_id := simulation.get_strategy_id()
-	var index := _strategy_ids.find(current_id)
+func _sync_strategy_selector(snap: SimulationSnapshot) -> void:
+	var index := _strategy_ids.find(snap.strategy_id)
 	if index >= 0 and _strategy_selector.selected != index:
 		_strategy_selector.select(index)
-	if simulation.strategy != null:
-		_strategy_description.text = simulation.strategy.description
+	_strategy_description.text = snap.strategy_description
 
 
-func _sync_tool_selector() -> void:
-	if _tool_selector.selected != simulation.robot.active_tool_index:
-		_tool_selector.select(simulation.robot.active_tool_index)
+func _sync_tool_selector(snap: SimulationSnapshot) -> void:
+	if _tool_selector.selected != snap.active_tool_index:
+		_tool_selector.select(snap.active_tool_index)
 
 
-func _sync_tool_actions() -> void:
-	var tool := simulation.robot.get_active_tool()
-	if tool == null:
-		return
-	var signature := String(tool.type_id())
-	for action in tool.get_actions():
+func _sync_tool_actions(snap: SimulationSnapshot) -> void:
+	var signature := String(snap.tool_type)
+	for action in snap.tool_actions:
 		signature += "|" + String(action.get("id", ""))
 	if signature == _tool_action_signature:
 		return
 	_tool_action_signature = signature
 	for child in _tool_actions.get_children():
 		child.queue_free()
-	for action in tool.get_actions():
+	for action in snap.tool_actions:
 		var action_id := StringName(action.get("id", ""))
 		var button := UITheme.button(String(action.get("label", String(action_id))))
 		button.pressed.connect(_on_tool_action.bind(action_id))
@@ -228,7 +226,6 @@ func _on_strategy_selected(index: int) -> void:
 	if index < 0 or index >= _strategy_ids.size():
 		return
 	simulation.set_strategy(_strategy_ids[index])
-	_tool_action_signature = ""
 
 
 func _on_tool_selected(index: int) -> void:

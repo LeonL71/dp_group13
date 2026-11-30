@@ -7,6 +7,10 @@ func get_id() -> StringName:
 	return &"open"
 
 
+func status_text() -> String:
+	return "gripper open"
+
+
 func on_enter(_payload: Dictionary) -> void:
 	gripper.amount = 1.0
 	gripper.target_amount = 1.0

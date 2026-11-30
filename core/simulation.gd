@@ -1,70 +1,166 @@
 ## Model facade of the MVC split.
 ##
 ## Owns the robot, the command queue, the sensors and the active control
-## strategy. The GUI (view + controller) only talks to this object - it never
-## reaches into joints, tools or queues directly - so the whole simulation can be
-## driven by a headless test as well as by the 3D application.
+## strategy. Views and controllers talk to this object only:
+##
+##   commands in   set_manual_joint(), start_queue(), emergency_stop(), ...
+##   state out     `spec` (static description) and `snapshot()` (per-frame state)
+##   events out    this class is an Observable that relays the few events the
+##                 GUI reacts to (see RELAYED_EVENTS)
+##
+## The whole simulation can be driven by a headless test as well as by the 3D
+## application. It performs no file I/O and never locates plug-ins by itself:
+## the definition and the registries are handed to `setup()`.
 class_name Simulation
 extends Observable
+
+## The model advances in fixed steps, whatever the frame rate is, so runs and
+## telemetry are reproducible.
+const FIXED_DT := 1.0 / 120.0
+## Tolerance so that floating point rounding (4 x 1/120 vs 1/30) never costs a step.
+const STEP_EPSILON := 1e-9
+## Longest frame time that is simulated; a stall must not cause a burst of steps.
+const MAX_FRAME_TIME := 0.25
+## Model events that are forwarded to this object's own observers.
+const RELAYED_EVENTS := [&"queue_changed", &"queue_finished", &"tool_changed"]
 
 var robot: RobotModel
 var queue: CommandQueue
 var telemetry: TelemetryRecorder
 var sensors: Array[Sensor] = []
 var strategy: ControlStrategy = null
+var registries: Registries
+var spec: RobotSpec
 var time := 0.0
 var paused := false
 
+var _context: ControlContext
+var _accumulator := 0.0
 
-func setup(robot_id: StringName = RobotLibrary.DEFAULT_ROBOT) -> void:
-	robot = RobotLibrary.build(robot_id)
-	queue = CommandQueue.new()
+
+func setup(definition: Dictionary, registry_set: Registries) -> void:
+	registries = registry_set
+	robot = RobotModel.new()
+	robot.configure(definition, registries)
+	queue = CommandQueue.new(registries)
 	telemetry = TelemetryRecorder.new()
 	robot.attach(telemetry)
 	_build_sensors()
-	_attach_simulation_observers()
-	set_strategy(&"manual")
+	# The simulation observes the model and relays what the GUI cares about, so
+	# views only ever have to subscribe to this one object.
+	robot.attach(self)
+	queue.attach(self)
+	_context = ControlContext.new(robot, queue)
+	spec = RobotSpec.from_robot(robot, _describe_strategies())
 	time = 0.0
+	_accumulator = 0.0
+	set_strategy(&"manual")
 
 
 func _build_sensors() -> void:
-	sensors = SensorLibrary.build_from_configs(robot, robot.definition.get("sensors", []))
+	sensors = registries.build_sensors(robot, robot.definition.get("sensors", []))
 	for sensor in sensors:
 		telemetry.add_sensor(sensor)
 
 
-func _attach_simulation_observers() -> void:
-	# The simulation is an observer of the queue and forwards its events to the
-	# view, so the GUI only ever listens to this one object.
-	queue.attach(self)
+func _describe_strategies() -> Array[Dictionary]:
+	var infos: Array[Dictionary] = []
+	for strategy_id in registries.strategies.get_type_ids():
+		var probe := registries.create_strategy(strategy_id, _context)
+		if probe != null:
+			infos.append({
+				"id": strategy_id,
+				"name": probe.display_name,
+				"description": probe.description,
+			})
+	return infos
 
 
-## Observer callback: re-broadcasts queue events to the view.
-func on_event(event: StringName, payload: Dictionary) -> void:
-	notify(event, payload)
+## Observer callback: forwards the model events the GUI is interested in.
+func on_notify(event: StringName, payload: Dictionary) -> void:
+	if RELAYED_EVENTS.has(event):
+		notify(event, payload)
 
 
-# --- Tick -------------------------------------------------------------------
+# --- Time -------------------------------------------------------------------
 
+## Advances the simulation by one real frame. The elapsed time is spent in
+## fixed `FIXED_DT` steps; the remainder is carried over to the next frame.
+## Returns the number of steps that were simulated.
+func advance(frame_delta: float) -> int:
+	if paused:
+		_accumulator = 0.0
+		return 0
+	_accumulator += minf(maxf(frame_delta, 0.0), MAX_FRAME_TIME)
+	var steps := 0
+	while _accumulator >= FIXED_DT - STEP_EPSILON:
+		tick(FIXED_DT)
+		_accumulator -= FIXED_DT
+		steps += 1
+	return steps
+
+
+## One simulation step of exactly `delta` seconds (tests call this directly).
+##
+## Run gate: while the robot is frozen (emergency stop) the control strategy is
+## not consulted at all, so nothing can queue up new motion behind a fault.
 func tick(delta: float) -> void:
 	if paused:
 		return
 	time += delta
-	if strategy != null:
+	if strategy != null and not robot.is_frozen():
 		strategy.update(delta)
 	robot.tick(delta)
-	view_changed()
 
 
-## Forwarded to the view so it knows it has to re-read the model this frame.
-func view_changed() -> void:
-	notify(&"simulation_ticked", {"delta": 0.0, "time": time})
+func toggle_pause() -> void:
+	paused = not paused
+
+
+# --- Read model -------------------------------------------------------------
+
+## Copies the changing state into a plain object for the views.
+func snapshot() -> SimulationSnapshot:
+	var snap := SimulationSnapshot.new()
+	snap.time = time
+	snap.paused = paused
+	if strategy != null:
+		snap.strategy_id = strategy.type_id()
+		snap.strategy_name = strategy.display_name
+		snap.strategy_description = strategy.description
+	snap.allows_manual_input = allows_manual_input()
+
+	snap.robot_state = robot.get_state_id()
+	snap.robot_state_text = robot.get_state_text()
+	snap.robot_frozen = robot.is_frozen()
+	for joint in robot.joints:
+		snap.joint_values_deg.append(rad_to_deg(joint.value))
+		snap.joint_moving.append(joint.is_moving())
+		snap.joint_transforms.append(joint.get_local_transform())
+
+	snap.active_tool_index = robot.active_tool_index
+	var active_tool := robot.get_active_tool()
+	if active_tool != null:
+		snap.tool_type = active_tool.type_id()
+		snap.tool_status = active_tool.get_status()
+		snap.tool_open_amount = active_tool.get_open_amount()
+		snap.tool_actions = active_tool.get_actions()
+
+	snap.queue_size = queue.size()
+	snap.queue_index = queue.get_index()
+	snap.queue_status_text = queue.status_text()
+	return snap
+
+
+## The queue as one text line per command (with progress markers).
+func get_queue_lines() -> Array[String]:
+	return queue.get_descriptions()
 
 
 # --- Strategy ---------------------------------------------------------------
 
 func set_strategy(strategy_id: StringName) -> bool:
-	var next := StrategyLibrary.create(strategy_id, self)
+	var next := registries.create_strategy(strategy_id, _context)
 	if next == null:
 		return false
 	if strategy != null:
@@ -98,12 +194,12 @@ func nudge_manual_joint(joint_id: StringName, delta: float) -> bool:
 
 
 func trigger_tool_action(action: StringName) -> bool:
-	var tool := robot.get_active_tool()
-	if tool == null:
+	var active_tool := robot.get_active_tool()
+	if active_tool == null:
 		return false
 	if not allows_manual_input() and queue.is_running():
 		return false
-	return tool.trigger(action)
+	return active_tool.trigger(action)
 
 
 func select_tool(index: int) -> bool:
@@ -114,10 +210,11 @@ func home() -> void:
 	robot.go_home()
 
 
+## Pauses the queue and freezes the arm. The queue stays paused after `reset`;
+## continue it with `resume_queue()`.
 func emergency_stop() -> void:
 	queue.pause()
 	robot.trigger_estop()
-	notify(&"emergency_stop", {})
 
 
 func reset_emergency_stop() -> void:
@@ -126,78 +223,82 @@ func reset_emergency_stop() -> void:
 
 # --- Queue ------------------------------------------------------------------
 
+## Adds a command after checking that it applies to this robot.
 func enqueue(command: Command) -> bool:
-	var ok := queue.enqueue(command)
-	notify(&"queue_changed", {})
-	return ok
+	if command == null:
+		return false
+	if not command.is_valid_for(robot):
+		push_warning("Simulation: command '%s' does not apply to this robot" % command.describe())
+		return false
+	return queue.enqueue(command)
+
+
+## Builds a command from its JSON form ({"type": "wait", "duration": 0.5}) and
+## enqueues it.
+func enqueue_dict(data: Dictionary) -> bool:
+	return enqueue(registries.command_from_dict(data))
 
 
 func enqueue_current_pose() -> bool:
-	var command := CommandLibrary.create(&"joint_move")
+	var command := registries.create_command(&"joint_move")
 	if command == null:
 		return false
 	command.configure({"targets": robot.snapshot_pose_deg()})
 	return enqueue(command)
 
 
-func enqueue_program(program: Array) -> void:
+## Enqueues a whole program (array of command dictionaries). Returns how many
+## entries were rejected (unknown type, or not applicable to this robot).
+func enqueue_program(program: Array) -> int:
+	var rejected := 0
 	for entry in program:
-		if entry is Dictionary:
-			enqueue(CommandLibrary.from_dict(entry))
+		if not (entry is Dictionary) or not enqueue_dict(entry):
+			rejected += 1
+	return rejected
 
 
 func remove_command(index: int) -> bool:
-	var removed := queue.remove_at(index) != null
-	if removed:
-		notify(&"queue_changed", {})
-	return removed
+	return queue.remove_at(index) != null
 
 
 func clear_queue() -> void:
 	queue.clear()
-	notify(&"queue_changed", {})
 
 
+## Runs the queue from the first command in command-queue mode.
 func start_queue() -> void:
 	if get_strategy_id() != &"queue":
 		set_strategy(&"queue")
 	queue.start()
-	notify(&"queue_changed", {})
 
 
 func pause_queue() -> void:
 	queue.pause()
-	notify(&"queue_changed", {})
+
+
+## Continues a paused queue where it stopped (switching to command-queue mode if
+## another mode is active).
+func resume_queue() -> void:
+	if not queue.is_paused():
+		return
+	if get_strategy_id() != &"queue":
+		set_strategy(&"queue")
+	queue.resume()
 
 
 func skip_current_command() -> void:
 	queue.skip_current()
-	notify(&"queue_changed", {})
 
 
-# --- Persistence ------------------------------------------------------------
+# --- Program data -----------------------------------------------------------
+# The simulation works on plain data; reading and writing files is `io/`'s job.
 
-func save_program(program_name: String) -> Error:
-	return ProgramStore.save_program(program_name, queue.get_commands())
-
-
-func load_program(path: String) -> bool:
-	var data := ProgramStore.load_program(path)
-	if data.is_empty():
-		return false
-	queue.load_from_dict_array(data.get("commands", []))
-	notify(&"queue_changed", {})
-	return true
+## The queued program as an array of command dictionaries.
+func export_program() -> Array:
+	return queue.to_dict_array()
 
 
-## CSV of the recorded telemetry, written next to the saved programs.
-func export_telemetry_csv(file_name: String = "telemetry") -> String:
-	var directory := ProgramStore.DEFAULT_DIRECTORY
-	ProgramStore.ensure_directory(directory)
-	var path := directory.path_join(file_name + ".csv")
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		return ""
-	file.store_string(telemetry.to_csv())
-	file.close()
-	return path
+## Replaces the queue with a program loaded from data. Returns how many commands
+## were accepted.
+func load_program_data(data: Array) -> int:
+	return queue.load_from_dict_array(data, robot)

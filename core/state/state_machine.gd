@@ -1,14 +1,23 @@
 ## State pattern: owns a set of states and the currently active one.
 ##
-## Emits `state_changed` through the Observer pattern so the HUD, sensors and
-## tools can react without polling.
+## Emits `state_changed` through the Observer pattern whenever a transition
+## happens, so interested parties (tests, loggers, a future HUD) can react
+## without polling.
 class_name StateMachine
 extends Observable
 
 var _states: Dictionary = {}
 var current: State = null
-## Object the states act on (a RobotModel, a Tool, ...).
-var context: Object = null
+
+var _context_ref: WeakRef = null
+
+## Object the states act on (a RobotModel, a Tool, ...). Held weakly because the
+## context owns the machine, not the other way round.
+var context: Object:
+	get:
+		return _context_ref.get_ref() if _context_ref != null else null
+	set(value):
+		_context_ref = weakref(value) if value != null else null
 
 
 func _init(owner_context: Object = null) -> void:
@@ -64,3 +73,16 @@ func update(delta: float) -> void:
 
 func handle_event(event: StringName, payload: Dictionary = {}) -> bool:
 	return current != null and current.on_event(event, payload)
+
+
+## Status text of the active state ("" when the machine has not started).
+func get_status_text() -> String:
+	return current.status_text() if current != null else ""
+
+
+func is_transitional() -> bool:
+	return current != null and current.is_transitional()
+
+
+func freezes_motion() -> bool:
+	return current != null and current.freezes_motion()
