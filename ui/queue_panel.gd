@@ -197,7 +197,13 @@ func _sync_action_picker(snap: SimulationSnapshot) -> void:
 		_action_picker.add_item(String(action.get("label", "")))
 
 
-func _refresh_program_list() -> void:
+func _refresh_program_list(preferred_name: String = "") -> void:
+	# Keep the selection on the program the user is working with instead of
+	# jumping back to whatever name sorts first.
+	var keep_name := preferred_name
+	if keep_name.is_empty() and _program_picker.selected >= 0 and \
+			_program_picker.selected < _program_ids.size():
+		keep_name = _program_ids[_program_picker.selected]
 	_program_ids = ProgramStore.list_programs()
 	_program_picker.clear()
 	for program_name in _program_ids:
@@ -207,6 +213,7 @@ func _refresh_program_list() -> void:
 		_program_picker.disabled = true
 	else:
 		_program_picker.disabled = false
+		_program_picker.select(maxi(_program_ids.find(keep_name), 0))
 
 
 func _notify(text: String) -> void:
@@ -275,7 +282,7 @@ func _on_save() -> void:
 		return
 	var error := ProgramStore.save_program(program_name, simulation.export_program())
 	if error == OK:
-		_refresh_program_list()
+		_refresh_program_list(program_name)
 		_notify("Saved '%s' to user://programs." % program_name)
 	else:
 		_notify("Saving failed (error %d)." % error)
