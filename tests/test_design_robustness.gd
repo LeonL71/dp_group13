@@ -41,13 +41,15 @@ func _rod_ends(rod: MeshInstance3D) -> Array[Vector3]:
 
 # --- the visuals the designer makes ------------------------------------------
 
-func test_a_joint_with_a_link_gets_a_rod_back_to_the_previous_joint() -> void:
+func test_the_previous_joint_gets_a_rod_that_ends_at_the_new_joint() -> void:
 	simulation.add_joint({"name": "Extra", "origin": [0.0, 0.06, 0.0]}, 3)
+	var previous := simulation.get_definition()["joints"][2] as Dictionary
+	var rod: Dictionary = previous["visual"]
+	assert_eq(rod["type"], "rod", "the old fixed-size part is replaced by a rod")
+	assert_eq(rod["color"], "7fb2e5", "same look as the custom joints")
+	_assert_point(rod["to"], [0.0, 0.06, 0.0], "ending at the new joint")
 	var joint := simulation.get_definition()["joints"][3] as Dictionary
-	var link: Dictionary = joint["link_visual"]
-	assert_eq(link["type"], "rod", "the incoming link is a rod")
-	assert_eq(link["from"], [0.0, 0.0, 0.0], "from the previous joint")
-	_assert_point(link["to"], [0.0, 0.06, 0.0], "to the new joint")
+	assert_true((joint["link_visual"] as Dictionary).is_empty(), "no second, overlapping link")
 
 
 func test_the_link_after_a_new_joint_reaches_the_next_joint() -> void:
@@ -90,8 +92,8 @@ func test_no_hubs_or_blocks_are_drawn_around_new_joints() -> void:
 
 
 func test_the_spec_carries_axis_and_link_visual() -> void:
-	simulation.add_joint({"name": "Extra", "axis": [1.0, 0.0, 0.0], "origin": [0.0, 0.06, 0.0]}, 3)
-	var entry := simulation.spec.joints[3]
+	simulation.add_joint({"name": "Extra", "axis": [1.0, 0.0, 0.0], "origin": [0.0, 0.06, 0.0]}, 0)
+	var entry := simulation.spec.joints[0]
 	assert_eq(entry["axis"], Vector3.RIGHT, "axis for the hub")
 	assert_false((entry["link_visual"] as Dictionary).is_empty(), "link for the view")
 
@@ -110,13 +112,13 @@ func test_every_joint_of_a_redesigned_arm_is_drawn() -> void:
 	view.free()
 
 
-func test_the_incoming_link_hangs_on_the_previous_joint() -> void:
+func test_the_previous_joint_rod_is_drawn_to_the_new_joint() -> void:
 	simulation.add_joint({"name": "Extra", "origin": [0.0, 0.06, 0.0]}, 3)
 	var view := _view()
-	var link := view.find_child("link_extra", true, false) as MeshInstance3D
-	assert_true(link != null, "the link exists")
-	assert_eq(link.get_parent().name, &"joint_elbow", "it belongs to the previous joint, not the new one")
-	var ends := _rod_ends(link)
+	var rod := view.find_child("mesh_elbow", true, false) as MeshInstance3D
+	assert_true(rod != null, "the rod exists")
+	assert_eq(rod.get_parent().name, &"joint_elbow", "it hangs on the previous joint")
+	var ends := _rod_ends(rod)
 	assert_vec3(ends[0], Vector3.ZERO, "starts at the previous joint", 0.0005)
 	assert_vec3(ends[1], Vector3(0.0, 0.06, 0.0), "ends at the new joint", 0.0005)
 	view.free()
@@ -131,17 +133,34 @@ func test_a_joint_at_the_base_gets_its_link_from_the_ground() -> void:
 	view.free()
 
 
-func test_the_new_link_follows_the_joint_when_it_turns() -> void:
+func test_the_rod_stays_attached_when_the_new_joint_turns() -> void:
 	simulation.add_joint({"name": "Extra", "axis": [0.0, 0.0, 1.0], "origin": [0.0, 0.06, 0.0],
 			"min": -90, "max": 90}, 3)
-	simulation.get_definition()
 	simulation.robot.get_joint(&"extra").snap_to(deg_to_rad(60.0))
 	var view := _view()
-	var link := view.find_child("link_extra", true, false) as MeshInstance3D
-	var ends := _rod_ends(link)
-	assert_vec3(ends[1], Vector3(0.0, 0.06, 0.0), "the incoming rod stays attached to the previous joint", 0.0005)
+	var rod := view.find_child("mesh_elbow", true, false) as MeshInstance3D
+	assert_vec3(_rod_ends(rod)[1], Vector3(0.0, 0.06, 0.0), "still ends at the joint pivot", 0.0005)
 	view.free()
 
+
+func test_the_preexisting_arm_has_no_decorative_parts() -> void:
+	var view := _view()
+	for mesh in _meshes_under(view.find_child("joint_base", true, false)):
+		if mesh.name == &"ToolView" or mesh.get_parent().name == &"ToolView":
+			continue
+		assert_true(mesh.mesh is BoxMesh, "only rods: %s" % mesh.name)
+	for joint in simulation.spec.joints:
+		assert_eq((joint["visual"] as Dictionary)["type"], "rod", "%s is a rod" % joint["id"])
+	view.free()
+
+
+func test_inserting_in_the_middle_leaves_no_overlapping_parts() -> void:
+	simulation.add_joint({"name": "Extra", "origin": [0.0, 0.1, 0.0]}, 2)
+	var definition := simulation.get_definition()
+	var joints: Array = definition["joints"]
+	for i in joints.size() - 1:
+		var rod: Dictionary = (joints[i] as Dictionary)["visual"]
+		_assert_point(rod["to"], (joints[i + 1] as Dictionary)["origin"], "joint %d reaches joint %d" % [i, i + 1])
 
 func test_rods_can_point_in_any_direction() -> void:
 	var view := RobotView.new()

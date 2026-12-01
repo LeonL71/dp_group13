@@ -92,7 +92,12 @@ static func add_joint(definition: Dictionary, config: Dictionary, index: int) ->
 	# The link after the new joint ends where the next joint (or the tool) starts.
 	var next_origin: Variant = joints[position].get("origin") if position < joints.size() \
 			and joints[position] is Dictionary else definition.get("tool_mount", [0.0, 0.04, 0.0])
-	var looks := default_visuals(kind, axis, origin, upper, next_origin)
+	var looks := default_visuals(kind, axis, origin, upper, next_origin, position > 0)
+	# The link of the previous joint now ends at the new joint, so nothing sticks
+	# through it (the old fixed-size decorative parts did).
+	if position > 0 and joints[position - 1] is Dictionary:
+		(joints[position - 1] as Dictionary)["visual"] = {"type": "rod", "from": [0.0, 0.0, 0.0],
+				"to": origin, "width": 0.045, "color": "7fb2e5"}
 	joint["visual"] = config.get("visual", looks["visual"])
 	joint["link_visual"] = config.get("link_visual", looks["link_visual"])
 	joints.insert(position, joint)
@@ -189,12 +194,13 @@ static func slug(text: String) -> String:
 	return result
 
 ## A look for a new joint, so that it is visible and the arm stays connected:
-##   - `link_visual` (drawn in the previous joint's frame): a rod from the previous
-##     joint to the new one, or for a prismatic joint the rail it slides on;
+##   - `link_visual`: for the first joint a rod from the ground to it (world frame);
+##     for a prismatic joint the rail it slides on (previous joint's frame). Otherwise
+##     none: the previous joint's own rod is rewritten to end at the new joint;
 ##   - `visual` (drawn in the joint's own frame): a rod from the new joint to the next
 ##     joint (or the tool). Only thin rods are drawn, no blocks or hubs around joints.
 static func default_visuals(kind: String, axis: Array, origin: Array, upper: float,
-		next_origin: Variant) -> Dictionary:
+		next_origin: Variant, has_previous := false) -> Dictionary:
 	var accent := "7fb2e5"
 	var start := Vector3(origin[0], origin[1], origin[2])
 	var own := {"type": "none"}
@@ -210,7 +216,7 @@ static func default_visuals(kind: String, axis: Array, origin: Array, upper: flo
 		var rail_end := start + direction * travel
 		link = {"type": "rod", "from": [0.0, 0.0, 0.0], "to": [rail_end.x, rail_end.y, rail_end.z],
 				"width": 0.02, "color": "5d6772"}
-	elif start.length() > 0.01:
+	elif start.length() > 0.01 and not has_previous:
 		link = {"type": "rod", "from": [0.0, 0.0, 0.0], "to": [start.x, start.y, start.z],
 				"width": 0.045, "color": accent}
 	return {"visual": own, "link_visual": link}
