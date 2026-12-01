@@ -12,7 +12,10 @@ extends ProgramStrategy
 
 var repetitions := 0
 
-var _warned := false
+## What the last failed plan was made for; the same situation is not planned again
+## (planning is expensive, and a hopeless plan must not be retried every step).
+var _failed_for := 0
+var _failed := false
 
 
 func _init() -> void:
@@ -26,7 +29,7 @@ func type_id() -> StringName:
 
 func on_enter() -> void:
 	repetitions = 0
-	_warned = false
+	_failed = false
 	super.on_enter()
 
 
@@ -39,13 +42,16 @@ func _prepare_queue() -> void:
 	var status := queue.get_status()
 	if status != CommandQueue.Status.IDLE and status != CommandQueue.Status.FINISHED:
 		return
+	if _failed and _failed_for == _situation():
+		return
 	var program := _plan()
 	if program.is_empty():
-		if not _warned:
+		if not _failed:
 			push_warning("AutoCycleStrategy: no reachable pick-and-place program for this robot")
-			_warned = true
+		_failed = true
+		_failed_for = _situation()
 		return
-	_warned = false
+	_failed = false
 	queue.load_from_dict_array(program, context.robot)
 	queue.start()
 	repetitions += 1
@@ -62,3 +68,25 @@ func _plan() -> Array:
 		context.workspace.reset_workpieces()
 		program = PickAndPlacePlanner.plan(context.robot, context.workspace, tool.grip_offset())
 	return program
+
+
+func status_note() -> String:
+	if _failed:
+		return "Cannot plan a pick-and-place: the cube or a spot is out of this arm's reach."
+	return ""
+
+
+## Everything a plan depends on: the robot and its tool (a redesign makes new ones),
+## the joint values and where the workpieces are.
+func _situation() -> int:
+	var robot := context.robot
+	var parts: Array = [robot.get_instance_id()]
+	var active_tool := robot.get_active_tool()
+	if active_tool != null:
+		parts.append(active_tool.get_instance_id())
+	for joint in robot.joints:
+		parts.append(snappedf(joint.value, 0.001))
+	if context.workspace != null:
+		for piece in context.workspace.pieces:
+			parts.append(piece.position.snapped(Vector3(0.001, 0.001, 0.001)))
+	return parts.hash()

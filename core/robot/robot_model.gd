@@ -277,15 +277,7 @@ func snapshot_pose_deg() -> Dictionary:
 func get_end_effector_transform_with(overrides: Dictionary) -> Transform3D:
 	var frame := Transform3D.IDENTITY
 	for joint in joints:
-		if overrides.has(joint.id):
-			var probe := Joint.new()
-			probe.kind = joint.kind
-			probe.axis = joint.axis
-			probe.origin = joint.origin
-			probe.value = float(overrides[joint.id])
-			frame = frame * probe.get_local_transform()
-		else:
-			frame = frame * joint.get_local_transform()
+		frame = frame * joint.local_transform_at(float(overrides.get(joint.id, joint.value)))
 	return frame * Transform3D(Basis(), tool_mount)
 
 

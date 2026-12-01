@@ -231,6 +231,7 @@ func snapshot() -> SimulationSnapshot:
 		snap.strategy_id = strategy.type_id()
 		snap.strategy_name = strategy.display_name
 		snap.strategy_description = strategy.description
+		snap.strategy_note = strategy.status_note()
 	snap.allows_manual_input = allows_manual_input()
 
 	snap.robot_state = robot.get_state_id()

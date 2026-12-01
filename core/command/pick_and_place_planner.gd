@@ -10,6 +10,10 @@
 class_name PickAndPlacePlanner
 extends RefCounted
 
+## How many times `plan()` was called (diagnostics; the tests check that a hopeless
+## plan is not tried again and again).
+static var plans_made := 0
+
 ## How far above the piece the arm travels (metres).
 const CLEARANCE := 0.10
 ## Pause so the tool can settle (seconds).
@@ -18,6 +22,7 @@ const SETTLE := 0.15
 
 ## Returns the program, or an empty Array when the poses are not reachable.
 static func plan(robot: RobotModel, workspace: Workspace, grip_offset: float) -> Array:
+	plans_made += 1
 	if workspace.pieces.is_empty() or workspace.spots.size() < 2:
 		return []
 	var piece := workspace.pieces[0]

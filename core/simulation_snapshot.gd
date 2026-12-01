@@ -15,6 +15,8 @@ var paused := false
 var strategy_id: StringName = &""
 var strategy_name := ""
 var strategy_description := ""
+## Why the active strategy is stuck, or "".
+var strategy_note := ""
 var allows_manual_input := false
 
 # Robot

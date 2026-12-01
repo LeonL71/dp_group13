@@ -215,6 +215,8 @@ func _sync_strategy_selector(snap: SimulationSnapshot) -> void:
 	if index >= 0 and _strategy_selector.selected != index:
 		_strategy_selector.select(index)
 	_strategy_description.text = snap.strategy_description
+	if not snap.strategy_note.is_empty():
+		_strategy_description.text += "\n" + snap.strategy_note
 
 
 func _sync_tool_selector(snap: SimulationSnapshot) -> void:

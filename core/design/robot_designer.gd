@@ -87,9 +87,15 @@ static func add_joint(definition: Dictionary, config: Dictionary, index: int) ->
 		"max_speed": speed,
 		"value": value,
 		"profile": profile,
-		"visual": config.get("visual", default_visual(origin)),
 	}
-	joints.insert(clampi(index, 0, joints.size()), joint)
+	var position := clampi(index, 0, joints.size())
+	# The link after the new joint ends where the next joint (or the tool) starts.
+	var next_origin: Variant = joints[position].get("origin") if position < joints.size() \
+			and joints[position] is Dictionary else definition.get("tool_mount", [0.0, 0.04, 0.0])
+	var looks := default_visuals(kind, axis, origin, upper, next_origin)
+	joint["visual"] = config.get("visual", looks["visual"])
+	joint["link_visual"] = config.get("link_visual", looks["link_visual"])
+	joints.insert(position, joint)
 	definition["joints"] = joints
 
 	# A joint missing from a non-empty home pose would never be sent home.
@@ -182,18 +188,39 @@ static func slug(text: String) -> String:
 		result = "j_" + result
 	return result
 
-## A plain look for a new joint: a rod back to the previous joint when the joint is
-## offset from it, otherwise a small hub, so it is visible in the 3D view.
-static func default_visual(origin: Array) -> Dictionary:
-	var offset := Vector3(origin[0], origin[1], origin[2])
-	if offset.length() > 0.01:
-		return {
-			"type": "box",
-			"size": [maxf(absf(offset.x), 0.04), maxf(absf(offset.y), 0.04), maxf(absf(offset.z), 0.04)],
-			"offset": [-offset.x * 0.5, -offset.y * 0.5, -offset.z * 0.5],
-			"color": "7fb2e5",
-		}
-	return {"type": "cylinder", "radius": 0.032, "height": 0.05, "offset": [0.0, 0.0, 0.0], "color": "7fb2e5"}
+## A look for a new joint, so that it is visible and the arm stays connected:
+##   - `link_visual` (drawn in the previous joint's frame): a rod from the previous
+##     joint to the new one, or for a prismatic joint the rail it slides on;
+##   - `visual` (drawn in the joint's own frame): a rod from the new joint to the next
+##     joint (or the tool), plus a block for a prismatic joint. The view adds an orange
+##     hub along the axis of a rotational joint.
+static func default_visuals(kind: String, axis: Array, origin: Array, upper: float,
+		next_origin: Variant) -> Dictionary:
+	var accent := "7fb2e5"
+	var start := Vector3(origin[0], origin[1], origin[2])
+	var own := {"type": "none", "hub_color": "ffb02e"}
+	if next_origin is Array and (next_origin as Array).size() >= 3:
+		var next := Vector3(float(next_origin[0]), float(next_origin[1]), float(next_origin[2]))
+		if next.length() > 0.01:
+			own = {"type": "rod", "from": [0.0, 0.0, 0.0], "to": [next.x, next.y, next.z],
+					"width": 0.045, "color": accent, "hub_color": "ffb02e"}
+	var link := {}
+	if kind == PRISMATIC:
+		var direction := Vector3(axis[0], axis[1], axis[2]).normalized()
+		var travel := maxf(upper, 0.0) / 1000.0
+		var rail_end := start + direction * travel
+		link = {"type": "rod", "from": [0.0, 0.0, 0.0], "to": [rail_end.x, rail_end.y, rail_end.z],
+				"width": 0.02, "color": "5d6772"}
+		var block := {"type": "box", "size": [0.06, 0.06, 0.06], "offset": [0.0, 0.0, 0.0], "color": "ffb02e"}
+		if own["type"] == "none":
+			own = block
+		else:
+			own["parts"] = [block]
+	elif start.length() > 0.01:
+		link = {"type": "rod", "from": [0.0, 0.0, 0.0], "to": [start.x, start.y, start.z],
+				"width": 0.045, "color": accent}
+	return {"visual": own, "link_visual": link}
+
 
 # --- helpers ----------------------------------------------------------------
 

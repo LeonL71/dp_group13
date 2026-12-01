@@ -27,7 +27,9 @@ const SPIN := &"tool_rotation"
 const POSITION_TOLERANCE := 0.0015
 ## Largest accepted tilt of the tool axis from straight down (|axis - down|).
 const TILT_TOLERANCE := 0.02
-const MAX_ITERATIONS := 60
+const MAX_ITERATIONS := 40
+## The search gives up after this many iterations without real progress.
+const PATIENCE := 6
 
 
 ## Joint id (String) -> value in degrees, ready for a `joint_move` command, or an
@@ -40,6 +42,9 @@ static func solve_tool_down(robot: RobotModel, point: Vector3, grip_offset: floa
 			return {}
 		main_joints.append(joint)
 	if robot.get_joint(SPIN) == null:
+		return {}
+
+	if not _within_total_reach(robot, point, grip_offset):
 		return {}
 
 	var values := _closed_form(robot, point, grip_offset)
@@ -57,6 +62,18 @@ static func solve_tool_down(robot: RobotModel, point: Vector3, grip_offset: floa
 		String(WRIST): rad_to_deg(float(values[WRIST])),
 		String(SPIN): 0.0,
 	}
+
+
+## False when the point is farther from the base than all links together could reach
+## (so the search is not even started). Joint ranges of prismatic joints count.
+static func _within_total_reach(robot: RobotModel, point: Vector3, grip_offset: float) -> bool:
+	var reach := robot.tool_mount.length() + grip_offset
+	for joint in robot.joints:
+		reach += joint.origin.length()
+		if joint.kind == Joint.Kind.PRISMATIC:
+			reach += maxf(absf(joint.min_value), absf(joint.max_value))
+	var first := robot.joints[0]
+	return (point - first.origin).length() <= reach + 0.001
 
 
 ## Closed-form solution for the plain layout; joint id -> radians (limits not checked).
@@ -125,9 +142,10 @@ static func _search(robot: RobotModel, main_joints: Array[Joint], start: Diction
 	var cost := _cost(residual)
 	var damping := 0.001
 	var step := 0.0001
+	var stalled := 0
 
 	for iteration in MAX_ITERATIONS:
-		if cost < 1e-10:
+		if cost < 1e-10 or stalled >= PATIENCE:
 			break
 		# Numerical Jacobian: 6 residuals x 4 joints.
 		var jacobian: Array = []
@@ -165,11 +183,13 @@ static func _search(robot: RobotModel, main_joints: Array[Joint], start: Diction
 		var trial_residual := _residual(robot, trial, point, grip_offset)
 		var trial_cost := _cost(trial_residual)
 		if trial_cost < cost:
+			stalled = stalled + 1 if trial_cost > cost * 0.99 else 0
 			values = trial
 			residual = trial_residual
 			cost = trial_cost
 			damping = maxf(damping / 3.0, 1e-9)
 		else:
+			stalled += 1
 			damping *= 5.0
 			if damping > 1e6:
 				break

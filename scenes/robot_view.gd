@@ -12,6 +12,9 @@ var _simulation: Simulation
 var _pivots: Array[Node3D] = []
 var _tool_mount: Node3D
 var _tool_view: ToolView
+const HUB_RADIUS := 0.03
+const HUB_LENGTH := 0.075
+
 var _tool_dirty := false
 var _piece_nodes: Array[MeshInstance3D] = []
 
@@ -36,7 +39,7 @@ func build(simulation: Simulation) -> void:
 		pivot.name = "joint_" + String(joint["id"])
 		pivot.transform = snap.joint_transforms[i]
 		parent.add_child(pivot)
-		_build_joint_visual(joint, pivot)
+		_build_joint_visual(joint, pivot, parent)
 		_pivots.append(pivot)
 		parent = pivot
 
@@ -79,27 +82,72 @@ func refresh(snap: SimulationSnapshot) -> void:
 		_tool_view.refresh(snap.tool_open_amount)
 
 
-func _build_joint_visual(joint: Dictionary, pivot: Node3D) -> void:
+## Draws one joint. `visual` (the link after the joint) lives in the joint's own
+## frame, `link_visual` (the link leading up to it) in the previous joint's frame, so
+## it does not swing around the new joint when that joint turns.
+func _build_joint_visual(joint: Dictionary, pivot: Node3D, parent: Node3D) -> void:
+	var joint_id := String(joint["id"])
 	var visual: Dictionary = joint.get("visual", {})
+	var link_visual: Dictionary = joint.get("link_visual", {})
+	if not link_visual.is_empty():
+		_add_visual_group(link_visual, parent, "link_" + joint_id)
 	if visual.is_empty():
 		return
-	var joint_id := String(joint["id"])
-	var offset := _vec3(visual.get("offset", [0.0, 0.0, 0.0]))
-	var color := Color.html(String(visual.get("color", "b8c0c8")))
-	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.name = "mesh_" + joint_id
-	mesh_instance.mesh = _make_mesh(visual)
-	mesh_instance.material_override = _make_material(color)
-	mesh_instance.position = offset
-	pivot.add_child(mesh_instance)
+	_add_visual_group(visual, pivot, "mesh_" + joint_id)
 
-	# A hub disc marks the rotation axis so the joint structure is readable.
+	# A hub along the rotation axis marks the joint so the structure is readable.
 	if not bool(joint.get("prismatic", false)):
 		var hub := MeshInstance3D.new()
-		hub.mesh = _cylinder_mesh(0.018, 0.028)
-		hub.material_override = _make_material(Color(0.16, 0.19, 0.23))
-		hub.position = Vector3.ZERO
+		hub.name = "hub_" + joint_id
+		hub.mesh = _cylinder_mesh(HUB_RADIUS, HUB_LENGTH)
+		hub.material_override = _make_material(Color.html(String(visual.get("hub_color", "2a3039"))))
+		hub.basis = _basis_along(_vec3(joint.get("axis", Vector3.UP)))
 		pivot.add_child(hub)
+
+
+## A visual and the extra pieces listed under its `parts` key.
+func _add_visual_group(visual: Dictionary, parent: Node3D, node_name: String) -> void:
+	_add_visual(visual, parent, node_name)
+	var parts: Array = visual.get("parts", [])
+	for i in parts.size():
+		if parts[i] is Dictionary:
+			_add_visual(parts[i], parent, "%s_part_%d" % [node_name, i])
+
+
+## One piece of geometry. Types: "box" (size, offset), "cylinder" (radius, height,
+## offset), "rod" (from, to, width: a bar between two points) and "none".
+func _add_visual(visual: Dictionary, parent: Node3D, node_name: String) -> void:
+	var mesh_type := String(visual.get("type", "box"))
+	if mesh_type == "none":
+		return
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.material_override = _make_material(Color.html(String(visual.get("color", "b8c0c8"))))
+	if mesh_type == "rod":
+		var start := _vec3(visual.get("from", [0.0, 0.0, 0.0]))
+		var end := _vec3(visual.get("to", [0.0, 0.1, 0.0]))
+		var width := float(visual.get("width", 0.045))
+		var box := BoxMesh.new()
+		box.size = Vector3(width, maxf(start.distance_to(end), 0.002), width)
+		instance.mesh = box
+		instance.position = (start + end) * 0.5
+		instance.basis = _basis_along(end - start)
+	else:
+		instance.mesh = _make_mesh(visual)
+		instance.position = _vec3(visual.get("offset", [0.0, 0.0, 0.0]))
+	parent.add_child(instance)
+
+
+## A basis whose Y axis points along `direction` (a rod or hub lies along its Y axis).
+func _basis_along(direction: Vector3) -> Basis:
+	if direction.length() < 0.0001:
+		return Basis()
+	var up := direction.normalized()
+	if up.is_equal_approx(Vector3.UP):
+		return Basis()
+	if up.is_equal_approx(Vector3.DOWN):
+		return Basis(Vector3.RIGHT, PI)
+	return Basis(Quaternion(Vector3.UP, up))
 
 
 func _make_mesh(visual: Dictionary) -> Mesh:

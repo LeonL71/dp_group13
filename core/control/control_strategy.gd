@@ -36,5 +36,10 @@ func update(_delta: float) -> void:
 
 
 ## True when the GUI and keyboard may set joint targets directly.
+## A short remark for the GUI when the strategy can not do its job ("" = all fine).
+func status_note() -> String:
+	return ""
+
+
 func allows_manual_input() -> bool:
 	return false

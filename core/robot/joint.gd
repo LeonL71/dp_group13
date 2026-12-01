@@ -112,9 +112,14 @@ func get_normalised() -> float:
 ## Rotational joints rotate around `axis` at `origin`, prismatic joints slide
 ## along `axis`.
 func get_local_transform() -> Transform3D:
+	return local_transform_at(value)
+
+
+## The same for any value (the inverse kinematics tries poses without moving the joint).
+func local_transform_at(at_value: float) -> Transform3D:
 	if kind == Kind.PRISMATIC:
-		return Transform3D(Basis(), origin + axis * value)
-	return Transform3D(Basis(), origin) * Transform3D(Basis(axis, value), Vector3.ZERO)
+		return Transform3D(Basis(), origin + axis * at_value)
+	return Transform3D(Basis(), origin) * Transform3D(Basis(axis, at_value), Vector3.ZERO)
 
 
 func _vec3(raw: Variant) -> Vector3:
