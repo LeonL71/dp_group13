@@ -71,7 +71,13 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if simulation == null or not (event is InputEventKey):
+	if simulation == null:
+		return
+	# A click on the 3D view (not taken by any panel) ends text editing.
+	if event is InputEventMouseButton and event.pressed:
+		get_viewport().gui_release_focus()
+		return
+	if not (event is InputEventKey) or InputGuard.is_typing(get_viewport()):
 		return
 	var key_event := event as InputEventKey
 	if not key_event.pressed or key_event.echo:
@@ -93,7 +99,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _handle_continuous_input(delta: float) -> void:
-	if not simulation.allows_manual_input():
+	if not simulation.allows_manual_input() or InputGuard.is_typing(get_viewport()):
 		return
 	for key in KEY_BINDINGS.keys():
 		if Input.is_physical_key_pressed(key):
