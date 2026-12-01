@@ -130,12 +130,63 @@ current mode. Everything that differs between states lives in the state: transit
   (`off`, `spinning_up`, `on`, `spinning_down`) each have their own state set, so a new
   grip type brings its own behaviour and wording without touching the existing ones.
 
+### Picking up objects
+The arm can pick up the cube that lies on the **pick spot** and put it down on the **place
+spot** (both are drawn on the floor; `T` or *Reset objects* puts the cube back).
+
+- `core/world/` - `Workpiece` (a cube: size and position) and `Workspace` (the marked spots
+  and the pieces). Every simulation step the workspace is told where the tool's grip point is
+  (`RobotModel.get_grip_point()`) and which tool is mounted. A free piece within 3 cm of the
+  grip point is grabbed as soon as the tool says it holds a piece of that size, a held piece
+  follows the grip point, and a released piece falls to the floor.
+- Each tool decides for itself when it holds something: `Tool.holds(width, was_holding)`.
+  The gripper holds once its fingers touch the cube, the suction cup once the vacuum is
+  built up. The tool-independent actions `grip` and `release` map to `close`/`open` (gripper)
+  and `on`/`off` (suction), so one program works with either tool.
+- `core/robot/arm_kinematics.gd` - inverse kinematics: the joint angles that put the grip
+  point on a world position with the tool pointing straight down. Link lengths and limits
+  come from the robot definition.
+- `core/command/pick_and_place_planner.gd` - turns "move the piece from where it is to the
+  other spot" into a program of ordinary commands (home, move above, descend, grip, lift,
+  carry, descend, release, lift, home). The **automatic cycle** plans a new program for every
+  pass from the piece's current position, so it carries the cube to the place spot, then back
+  again, and picks it up wherever it was left. The *Pick and place* entry of the demo list
+  enqueues the same planned program.
+- The spots and the pieces are data: the `workspace` block of `data/robots/dobot_magician.json`.
+
+### Designing the robot in the running app
+The **Design robot** button (top centre) opens a panel to change the arm while the app runs:
+
+- **Add a joint** anywhere in the chain (after the base, between two joints, or at the end):
+  name, rotational or prismatic, axis, link length, limits and speed. A rod is drawn for the
+  link, the joint gets its own slider, the sensors that cover "all joints" pick it up, and it
+  is sent home with the rest. A prismatic joint works in millimetres, a rotational one in
+  degrees (`Joint.to_display()`); joint-move commands and program files use the same numbers.
+- **Add a sensor** of any registered type (joint position, joint tracking error, motor load,
+  tool position, tool opening, ...), optionally limited to one joint. New channels show up in
+  the telemetry graph and the CSV export.
+- **Add a grip** of any registered type (gripper, suction cup) with its own name and speed.
+- **Save / restore**: a saved design (`user://designs/<robot>.json`) is loaded the next time
+  the app starts; restoring deletes it and goes back to `data/robots/`.
+
+How it works: the robot is a plain definition Dictionary (the robot JSON). `RobotDesigner`
+(`core/design/`) validates the input and edits that Dictionary, returning an error text for
+the GUI; `Simulation.apply_design()` rebuilds the model from it, carries the pose, the queue,
+the cube, the active grip and the clock over, and announces `design_changed`. The 3D view, the
+control panel, the queue panel and the graph rebuild themselves from the new `RobotSpec`
+(Observer pattern, nothing in `scenes/` or `ui/` was hard-wired to five joints).
+The inverse kinematics of the automatic cycle uses a closed form for the plain arm and a
+damped least-squares search when joints were inserted, so the cube is still picked up.
+
+Types of grips and sensors that do not exist yet are still new `.gd` files (see
+`docs/extending.md`); they appear in the drop-down lists of the panel automatically.
+
 ### Strategy
 `core/control/control_strategy.gd` decides how the arm is driven each tick: **manual**
-(sliders/keyboard), **command queue** (runs the queue once) and **automatic cycle** (loops
-a generated pick-and-place program). The queue strategies share a skeleton
-(`ProgramStrategy`, a Template Method). Strategies work on a small `ControlContext`
-(robot + queue), not on the whole `Simulation`. `allows_manual_input()` is what the GUI
+(sliders/keyboard), **command queue** (runs the queue once) and **automatic cycle** (plans
+a pick-and-place program and loops it, see "Picking up objects"). The queue strategies
+share a skeleton (`ProgramStrategy`, a Template Method). Strategies work on a small
+`ControlContext` (robot + queue + workspace), not on the whole `Simulation`. `allows_manual_input()` is what the GUI
 asks before writing to the arm.
 
 The command queue has an explicit status (`IDLE`, `RUNNING`, `PAUSED`, `FINISHED`), so a

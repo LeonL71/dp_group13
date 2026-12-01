@@ -36,6 +36,10 @@ func on_notify(event: StringName, _payload: Dictionary) -> void:
 	match event:
 		&"queue_changed":
 			_list_dirty = true
+		&"design_changed":
+			_list_dirty = true
+			_action_ids.clear()
+			_refresh_program_list()
 		&"queue_finished":
 			if simulation.get_strategy_id() == &"queue":
 				_notify("Queue finished.")
@@ -144,7 +148,7 @@ func _build() -> void:
 	_demo_picker = OptionButton.new()
 	UITheme.style_option(_demo_picker)
 	_demo_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for program_id in Programs.demo_program_ids():
+	for program_id in simulation.demo_program_ids():
 		_demo_picker.add_item(String(program_id).replace("_", " ").capitalize())
 		_demo_ids.append(program_id)
 	demo_row.add_child(_demo_picker)
@@ -304,7 +308,11 @@ func _on_load_demo() -> void:
 	var index := _demo_picker.selected
 	if index < 0 or index >= _demo_ids.size():
 		return
-	var rejected := simulation.enqueue_program(Programs.get_program(_demo_ids[index]))
+	var program := simulation.demo_program(_demo_ids[index])
+	if program.is_empty():
+		_notify("This demo cannot be planned for the current robot or workpiece position.")
+		return
+	var rejected := simulation.enqueue_program(program)
 	if rejected == 0:
 		_notify("Demo program added to the queue.")
 	else:

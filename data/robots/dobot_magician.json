@@ -127,5 +127,29 @@
 			"id": "suction",
 			"name": "Suction cup"
 		}
-	]
+	],
+	"workspace": {
+		"spots": [
+			{
+				"id": "pick",
+				"name": "Pick spot",
+				"position": [-0.2528, 0.0, -0.2121],
+				"color": "f2a633"
+			},
+			{
+				"id": "place",
+				"name": "Place spot",
+				"position": [-0.2528, 0.0, 0.2121],
+				"color": "4cbff2"
+			}
+		],
+		"pieces": [
+			{
+				"id": "cube",
+				"size": 0.03,
+				"color": "e8c547",
+				"spot": "pick"
+			}
+		]
+	}
 }

@@ -6,6 +6,10 @@ extends Sensor
 var joint_filter: StringName = &""
 
 
+func accepts_joint_filter() -> bool:
+	return true
+
+
 func type_id() -> StringName:
 	return &"joint_position"
 
@@ -18,7 +22,8 @@ func _build_channels(config: Dictionary) -> void:
 	for joint in robot.joints:
 		if joint_filter != &"" and joint.id != joint_filter:
 			continue
-		add_channel(StringName("angle." + String(joint.id)), "%s (°)" % joint.display_name)
+		add_channel(StringName("angle." + String(joint.id)),
+				"%s (%s)" % [joint.display_name, joint.unit_label().strip_edges()])
 
 
 func read() -> Dictionary:
@@ -28,7 +33,7 @@ func read() -> Dictionary:
 	for joint in robot.joints:
 		var channel := StringName("angle." + String(joint.id))
 		if channels.has(channel):
-			sample[channel] = rad_to_deg(joint.value)
+			sample[channel] = joint.to_display(joint.value)
 	return sample
 
 
@@ -37,5 +42,5 @@ func get_expected_range(channel: StringName) -> Vector2:
 		return Vector2(-180.0, 180.0)
 	for joint in robot.joints:
 		if StringName("angle." + String(joint.id)) == channel:
-			return Vector2(rad_to_deg(joint.min_value), rad_to_deg(joint.max_value))
+			return Vector2(joint.to_display(joint.min_value), joint.to_display(joint.max_value))
 	return Vector2(-180.0, 180.0)

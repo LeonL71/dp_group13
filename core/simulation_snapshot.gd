@@ -21,7 +21,9 @@ var allows_manual_input := false
 var robot_state: StringName = &""
 var robot_state_text := ""
 var robot_frozen := false
-var joint_values_deg: Array[float] = []
+## Per joint, in its display unit (degrees, millimetres for a prismatic joint).
+var joint_values: Array[float] = []
+var joint_units: Array[String] = []
 var joint_moving: Array[bool] = []
 var joint_transforms: Array[Transform3D] = []
 
@@ -33,6 +35,11 @@ var tool_open_amount := 0.0
 var tool_actions: Array[Dictionary] = []
 
 # Command queue (the list of lines is fetched on demand with `Simulation.get_queue_lines()`)
+## One position per workpiece, in the order of `RobotSpec.pieces`.
+var piece_positions: Array[Vector3] = []
+## Id of the piece the tool holds, or &"" when it holds nothing.
+var held_piece: StringName = &""
+
 var queue_size := 0
 var queue_index := 0
 var queue_status_text := "idle"

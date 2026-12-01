@@ -44,7 +44,32 @@ func get_actions() -> Array[Dictionary]:
 func trigger(action: StringName) -> bool:
 	if state_machine == null:
 		return false
-	return state_machine.handle_event(action, {})
+	return state_machine.handle_event(resolve_action(action), {})
+
+
+## Translates the tool-independent actions `grip` and `release` into this tool's
+## own action ids, so one recorded program works with every tool. Tools override
+## it; other actions pass through unchanged.
+func resolve_action(action: StringName) -> StringName:
+	return action
+
+
+## Distance from the tool mount to the point where it holds a piece (metres,
+## along the tool axis).
+func grip_offset() -> float:
+	return 0.0
+
+
+## True while the tool holds a piece that is `width` wide. `was_holding` lets a
+## tool let go later than it took hold (hysteresis), so a piece does not flicker.
+func holds(_width: float, _was_holding: bool) -> bool:
+	return false
+
+
+## The 0..1 value the view draws. A gripper can not close further than the piece
+## it holds, so the view is told the piece's width.
+func visual_open_amount(_held_width: float) -> float:
+	return get_open_amount()
 
 
 func update(delta: float) -> void:

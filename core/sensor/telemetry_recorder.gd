@@ -36,9 +36,15 @@ func on_notify(event: StringName, _payload: Dictionary = {}) -> void:
 
 
 func sample() -> void:
+	# Two sensors may offer the same channel; the first one wins, so a channel is
+	# never written twice per sample.
+	var written := {}
 	for sensor in _sensors:
 		var values := sensor.read()
 		for channel in values.keys():
+			if written.has(channel):
+				continue
+			written[channel] = true
 			if not _history.has(channel):
 				_history[channel] = []
 				_labels[channel] = sensor.get_label(channel)

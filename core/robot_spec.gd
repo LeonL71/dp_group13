@@ -11,15 +11,21 @@ extends RefCounted
 var robot_name := ""
 var tool_mount := Vector3.ZERO
 ## One entry per joint, in chain order:
-## {id: StringName, name: String, prismatic: bool, min_deg: float, max_deg: float, visual: Dictionary}
+## {id: StringName, name: String, prismatic: bool, min: float, max: float, unit: String, visual: Dictionary}
+## (`min`/`max` are in display units: degrees, or millimetres for a prismatic joint)
 var joints: Array[Dictionary] = []
 ## One entry per mounted tool: {name: String, type: StringName}
 var tools: Array[Dictionary] = []
 ## One entry per control strategy: {id: StringName, name: String, description: String}
 var strategies: Array[Dictionary] = []
+## One entry per workpiece: {id: StringName, size: float, color: String}
+var pieces: Array[Dictionary] = []
+## One entry per marked floor spot: {id: StringName, name: String, position: Vector3, color: String}
+var spots: Array[Dictionary] = []
 
 
-static func from_robot(robot: RobotModel, strategy_infos: Array[Dictionary]) -> RobotSpec:
+static func from_robot(robot: RobotModel, strategy_infos: Array[Dictionary],
+		workspace: Workspace = null) -> RobotSpec:
 	var spec := RobotSpec.new()
 	spec.robot_name = robot.display_name
 	spec.tool_mount = robot.tool_mount
@@ -36,11 +42,17 @@ static func from_robot(robot: RobotModel, strategy_infos: Array[Dictionary]) -> 
 			"id": joint.id,
 			"name": joint.display_name,
 			"prismatic": joint.kind == Joint.Kind.PRISMATIC,
-			"min_deg": rad_to_deg(joint.min_value),
-			"max_deg": rad_to_deg(joint.max_value),
+			"min": joint.to_display(joint.min_value),
+			"max": joint.to_display(joint.max_value),
+			"unit": joint.unit_label(),
 			"visual": visuals.get(joint.id, {}),
 		})
 	for mounted in robot.tools:
 		spec.tools.append({"name": mounted.display_name, "type": mounted.type_id()})
 	spec.strategies = strategy_infos
+	if workspace != null:
+		for piece in workspace.pieces:
+			spec.pieces.append({"id": piece.id, "size": piece.size, "color": piece.color})
+		for spot in workspace.spots:
+			spec.spots.append(spot.duplicate())
 	return spec

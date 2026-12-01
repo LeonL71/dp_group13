@@ -48,6 +48,25 @@ func apply_config(config: Dictionary) -> void:
 	target = value
 
 
+## Factor from the internal value (radians / metres) to what people see and type:
+## degrees for rotational joints, millimetres for prismatic ones.
+func display_scale() -> float:
+	return 1000.0 if kind == Kind.PRISMATIC else rad_to_deg(1.0)
+
+
+## "°" or " mm".
+func unit_label() -> String:
+	return " mm" if kind == Kind.PRISMATIC else "°"
+
+
+func to_display(internal_value: float) -> float:
+	return internal_value * display_scale()
+
+
+func from_display(display_value: float) -> float:
+	return display_value / display_scale()
+
+
 ## True when the joint still has to travel towards its target.
 func is_moving() -> bool:
 	return absf(target - value) > 0.0001

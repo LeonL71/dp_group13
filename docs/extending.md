@@ -100,6 +100,11 @@ The tool dropdown, its action buttons and the 3D tool mount all update from this
 
 ## 4. New sensor
 
+(Adding an instance of an existing sensor type needs no code at all: use the **Design
+robot** panel, or add `{"type": "joint_error", "joint": "elbow"}` to the `sensors` list of
+the robot JSON. Override `accepts_joint_filter()` to return `true` if your sensor honours
+the `joint` key, and the panel offers the joint list for it.)
+
 Drop a file in `core/sensor/kinds/`:
 
 ```gdscript

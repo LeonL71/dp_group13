@@ -27,6 +27,11 @@ func type_id() -> StringName:
 	return &"sensor"
 
 
+## True when the sensor can be limited to one joint with the `joint` config key.
+func accepts_joint_filter() -> bool:
+	return false
+
+
 func configure(owner_robot: RobotModel, config: Dictionary = {}) -> void:
 	robot = owner_robot
 	id = StringName(config.get("id", type_id()))

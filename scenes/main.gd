@@ -33,7 +33,10 @@ var ui: MainUI
 func _ready() -> void:
 	_build_environment()
 
-	var definition := RobotLoader.load_definition(ROBOT_ID)
+	# A design saved from the running app wins over the shipped definition.
+	var definition := DesignStore.load_design(ROBOT_ID)
+	if definition.is_empty():
+		definition = RobotLoader.load_definition(ROBOT_ID)
 	if definition.is_empty():
 		push_error("Main: no robot definition found in %s" % RobotLoader.DIRECTORY)
 		return
@@ -80,6 +83,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			simulation.trigger_tool_action(&"toggle")
 		KEY_P:
 			simulation.toggle_pause()
+		KEY_T:
+			simulation.reset_workpieces()
 		KEY_1, KEY_2, KEY_3, KEY_4:
 			var strategies := simulation.spec.strategies
 			var index := key_event.physical_keycode - KEY_1

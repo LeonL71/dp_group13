@@ -34,18 +34,45 @@ func setup(sim: Simulation) -> void:
 
 ## Observer callback: a stale hint disappears when the control mode changes.
 func on_notify(event: StringName, _payload: Dictionary) -> void:
-	if event == &"strategy_changed":
-		set_notice("")
+	match event:
+		&"design_changed":
+			_rebuild()
+		&"strategy_changed":
+			set_notice("")
+		&"piece_grabbed":
+			set_notice("Picked up the %s." % _payload.get("id", "piece"))
+		&"piece_released":
+			set_notice("Released the %s." % _payload.get("id", "piece"))
+
+
+## The robot was redesigned (joint, sensor or grip added): build everything again
+## from the new spec.
+func _rebuild() -> void:
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	_spec = simulation.spec
+	_joint_rows.clear()
+	_strategy_ids.clear()
+	_tool_action_signature = ""
+	_build()
+	refresh(simulation.snapshot())
+	set_notice("Design updated.")
 
 
 func _build() -> void:
 	UITheme.apply_panel(self)
 
+	# Many joints can make the column taller than the window, so it scrolls.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
+
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 0)
-	margin.add_theme_constant_override("margin_right", 0)
-	add_child(margin)
-
+	margin.add_theme_constant_override("margin_right", 12)
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(margin)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
 	margin.add_child(column)
@@ -101,6 +128,9 @@ func _build() -> void:
 	buttons.add_child(home_button)
 	buttons.add_child(estop_button)
 	buttons.add_child(reset_button)
+	var objects_button := UITheme.button("Reset objects")
+	objects_button.pressed.connect(func() -> void: simulation.reset_workpieces())
+	buttons.add_child(objects_button)
 	column.add_child(buttons)
 	column.add_child(UITheme.separator())
 
@@ -115,7 +145,7 @@ func _build() -> void:
 
 	column.add_child(UITheme.hint(
 		"Keyboard: Q/E base · W/S shoulder · A/D elbow · Z/X wrist · R/F tool rotation\n" +
-		"G toggle tool · H home · P pause"
+		"G toggle tool · H home · P pause · T reset objects"
 	))
 
 
@@ -126,15 +156,15 @@ func _build_joint_row(joint: Dictionary) -> Control:
 	var header := HBoxContainer.new()
 	var name_label := UITheme.value_label(String(joint["name"]))
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var value := UITheme.value_label("0.0°")
+	var value := UITheme.value_label("0.0")
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header.add_child(name_label)
 	header.add_child(value)
 	row.add_child(header)
 
 	var slider := HSlider.new()
-	slider.min_value = float(joint["min_deg"])
-	slider.max_value = float(joint["max_deg"])
+	slider.min_value = float(joint["min"])
+	slider.max_value = float(joint["max"])
 	slider.step = 0.5
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.value_changed.connect(_on_slider_changed.bind(joint["id"]))
@@ -159,15 +189,15 @@ func _add_status_row(column: VBoxContainer, caption: String) -> Label:
 # --- View refresh -----------------------------------------------------------
 
 func refresh(snap: SimulationSnapshot) -> void:
-	for i in mini(_joint_rows.size(), snap.joint_values_deg.size()):
+	for i in mini(_joint_rows.size(), snap.joint_values.size()):
 		var entry := _joint_rows[i]
 		var slider: HSlider = entry["slider"]
-		var degrees := snap.joint_values_deg[i]
+		var shown := snap.joint_values[i]
 		# Do not fight the user while a slider is being dragged.
 		if not slider.has_focus():
-			slider.set_value_no_signal(degrees)
+			slider.set_value_no_signal(shown)
 		var label: Label = entry["label"]
-		label.text = "%.1f°" % degrees
+		label.text = "%.1f%s" % [shown, snap.joint_units[i]]
 		label.add_theme_color_override("font_color", UITheme.ACCENT if snap.joint_moving[i] else UITheme.PAPER)
 
 	_state_value.text = snap.robot_state_text
@@ -217,7 +247,7 @@ func set_notice(text: String) -> void:
 
 func _on_slider_changed(value: float, joint_id: StringName) -> void:
 	if simulation.allows_manual_input():
-		simulation.set_manual_joint(joint_id, deg_to_rad(value))
+		simulation.set_manual_joint_display(joint_id, value)
 	else:
 		set_notice("Switch to manual control to move the joints directly.")
 

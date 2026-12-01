@@ -250,6 +250,8 @@ func load_from_dict_array(data: Array, robot: RobotModel = null) -> int:
 			var command := _registries.command_from_dict(entry)
 			if command == null:
 				continue
+			if robot != null:
+				command.on_enqueued(robot)
 			if robot != null and not command.is_valid_for(robot):
 				push_warning("CommandQueue: dropped '%s', it does not apply to this robot" % command.describe())
 				continue

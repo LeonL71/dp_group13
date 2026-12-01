@@ -72,8 +72,9 @@ func _build_suction() -> void:
 	body.position.y = 0.03
 	add_child(body)
 
+	# The cup sits at the far end of the tool (0.06 .. 0.08 m), where it touches a piece.
 	_vacuum_cup = _mesh_node(_cylinder(0.026, 0.02), Color(0.25, 0.8, 0.45))
-	_vacuum_cup.position.y = 0.005
+	_vacuum_cup.position.y = 0.07
 	add_child(_vacuum_cup)
 
 

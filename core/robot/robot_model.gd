@@ -40,15 +40,12 @@ func _build_joints(joint_defs: Array, registries: Registries) -> void:
 		if not (raw is Dictionary):
 			continue
 		var config: Dictionary = (raw as Dictionary).duplicate(true)
-		# Definitions are authored in degrees / degrees per second for readability.
-		if config.has("min"):
-			config["min"] = deg_to_rad(float(config["min"]))
-		if config.has("max"):
-			config["max"] = deg_to_rad(float(config["max"]))
-		if config.has("value"):
-			config["value"] = deg_to_rad(float(config["value"]))
-		if config.has("max_speed"):
-			config["max_speed"] = deg_to_rad(float(config["max_speed"]))
+		# Definitions are authored in degrees (degrees per second) for rotational
+		# joints and in millimetres (mm per second) for prismatic ones.
+		var scale := 1.0 / (1000.0 if String(config.get("kind", "rotational")) == "prismatic" else rad_to_deg(1.0))
+		for key in ["min", "max", "value", "max_speed"]:
+			if config.has(key):
+				config[key] = float(config[key]) * scale
 		var joint := Joint.new(config)
 		var profile := registries.create_profile(StringName(config.get("profile", &"smoothstep")))
 		if profile != null:
@@ -59,7 +56,9 @@ func _build_joints(joint_defs: Array, registries: Registries) -> void:
 func _build_home_pose(raw_home: Dictionary) -> void:
 	home_pose.clear()
 	for key in raw_home.keys():
-		home_pose[StringName(key)] = deg_to_rad(float(raw_home[key]))
+		var home_joint := get_joint(StringName(key))
+		if home_joint != null:
+			home_pose[StringName(key)] = home_joint.from_display(float(raw_home[key]))
 	if home_pose.is_empty():
 		for joint in joints:
 			home_pose[joint.id] = joint.value
@@ -127,13 +126,22 @@ func nudge_joint(joint_id: StringName, delta: float) -> bool:
 	return true
 
 
+## Sets a target in display units (degrees, or millimetres for a prismatic joint).
+func set_joint_target_display(joint_id: StringName, display_value: float) -> bool:
+	var joint := get_joint(joint_id)
+	if joint == null:
+		return false
+	return set_joint_target(joint_id, joint.from_display(display_value))
+
+
 func set_joint_target_deg(joint_id: StringName, value_degrees: float) -> bool:
-	return set_joint_target(joint_id, deg_to_rad(value_degrees))
+	return set_joint_target_display(joint_id, value_degrees)
 
 
+## Current value in display units (degrees, or millimetres for a prismatic joint).
 func get_joint_value_deg(joint_id: StringName) -> float:
 	var joint := get_joint(joint_id)
-	return 0.0 if joint == null else rad_to_deg(joint.value)
+	return 0.0 if joint == null else joint.to_display(joint.value)
 
 
 func is_moving() -> bool:
@@ -248,12 +256,37 @@ func get_end_effector_position() -> Vector3:
 	return get_end_effector_transform().origin
 
 
-## Joint id -> current value in degrees, ready for JSON / commands.
+## World position where the active tool holds a piece.
+func get_grip_point() -> Vector3:
+	var active_tool := get_active_tool()
+	var offset := active_tool.grip_offset() if active_tool != null else 0.0
+	return get_end_effector_transform() * Vector3(0.0, offset, 0.0)
+
+
+## Joint id -> current value in display units (degrees, millimetres for a prismatic
+## joint), ready for JSON / commands.
 func snapshot_pose_deg() -> Dictionary:
 	var pose := {}
 	for joint in joints:
-		pose[String(joint.id)] = rad_to_deg(joint.value)
+		pose[String(joint.id)] = joint.to_display(joint.value)
 	return pose
+
+
+## End-effector frame with some joint values replaced (joint id -> internal value).
+## Does not change the robot; the inverse kinematics uses it to try poses.
+func get_end_effector_transform_with(overrides: Dictionary) -> Transform3D:
+	var frame := Transform3D.IDENTITY
+	for joint in joints:
+		if overrides.has(joint.id):
+			var probe := Joint.new()
+			probe.kind = joint.kind
+			probe.axis = joint.axis
+			probe.origin = joint.origin
+			probe.value = float(overrides[joint.id])
+			frame = frame * probe.get_local_transform()
+		else:
+			frame = frame * joint.get_local_transform()
+	return frame * Transform3D(Basis(), tool_mount)
 
 
 func _vec3(raw: Variant) -> Vector3:

@@ -10,6 +10,11 @@ var vacuum := false
 var vacuum_level := 0.0
 var ramp_speed := 2.5
 
+## The cup ends 0.08 m from the mount; the held piece's centre is 15 mm beyond.
+const GRIP_OFFSET := 0.095
+const GRAB_LEVEL := 0.9
+const RELEASE_LEVEL := 0.3
+
 
 func type_id() -> StringName:
 	return &"suction"
@@ -44,3 +49,20 @@ func update(delta: float) -> void:
 
 func get_open_amount() -> float:
 	return vacuum_level
+
+
+func grip_offset() -> float:
+	return GRIP_OFFSET
+
+
+func resolve_action(action: StringName) -> StringName:
+	match action:
+		&"grip":
+			return &"on"
+		&"release":
+			return &"off"
+	return action
+
+
+func holds(_width: float, was_holding: bool) -> bool:
+	return vacuum_level >= (RELEASE_LEVEL if was_holding else GRAB_LEVEL)

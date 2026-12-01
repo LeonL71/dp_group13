@@ -13,12 +13,15 @@ var _pivots: Array[Node3D] = []
 var _tool_mount: Node3D
 var _tool_view: ToolView
 var _tool_dirty := false
+var _piece_nodes: Array[MeshInstance3D] = []
 
 
 func build(simulation: Simulation) -> void:
 	for child in get_children():
+		remove_child(child)
 		child.queue_free()
 	_pivots.clear()
+	_piece_nodes.clear()
 	_simulation = simulation
 	if simulation == null:
 		return
@@ -48,13 +51,17 @@ func build(simulation: Simulation) -> void:
 	_tool_view.setup(snap.tool_type)
 
 	_build_stage()
+	_build_workspace(spec)
 	refresh(snap)
 
 
 ## Observer callback (the simulation relays `tool_changed`).
 func on_notify(event: StringName, _payload: Dictionary) -> void:
-	if event == &"tool_changed":
-		_tool_dirty = true
+	match event:
+		&"tool_changed":
+			_tool_dirty = true
+		&"design_changed":
+			build(_simulation)
 
 
 ## Copies the snapshot into the scene graph. Called once per frame.
@@ -63,6 +70,8 @@ func refresh(snap: SimulationSnapshot) -> void:
 		return
 	for i in mini(_pivots.size(), snap.joint_transforms.size()):
 		_pivots[i].transform = snap.joint_transforms[i]
+	for i in mini(_piece_nodes.size(), snap.piece_positions.size()):
+		_piece_nodes[i].position = snap.piece_positions[i]
 	if _tool_view != null:
 		if _tool_dirty:
 			_tool_dirty = false
@@ -131,10 +140,6 @@ func _build_stage() -> void:
 	floor_mesh.material_override = floor_material
 	add_child(floor_mesh)
 
-	# Markers where the demo program picks and places, so the motion is readable.
-	_add_marker("Pick spot", Vector3(-0.42, 0.015, 0.10), Color(0.95, 0.65, 0.2))
-	_add_marker("Place spot", Vector3(0.42, 0.015, 0.10), Color(0.3, 0.75, 0.95))
-
 	var pedestal := MeshInstance3D.new()
 	pedestal.name = "Pedestal"
 	pedestal.mesh = _cylinder_mesh(0.16, 0.02)
@@ -143,11 +148,30 @@ func _build_stage() -> void:
 	add_child(pedestal)
 
 
+## Floor markers and workpieces come from the spec (the robot definition's
+## `workspace` block); positions of the pieces follow the snapshot every frame.
+func _build_workspace(spec: RobotSpec) -> void:
+	for spot in spec.spots:
+		var position: Vector3 = spot["position"]
+		_add_marker(String(spot["name"]), position + Vector3(0.0, 0.001, 0.0),
+				Color.html(String(spot["color"])))
+	for piece in spec.pieces:
+		var size := float(piece["size"])
+		var node := MeshInstance3D.new()
+		node.name = "piece_" + String(piece["id"])
+		var cube := BoxMesh.new()
+		cube.size = Vector3(size, size, size)
+		node.mesh = cube
+		node.material_override = _make_material(Color.html(String(piece["color"])))
+		add_child(node)
+		_piece_nodes.append(node)
+
+
 func _add_marker(marker_name: String, marker_position: Vector3, color: Color) -> void:
 	var marker := MeshInstance3D.new()
 	marker.name = marker_name
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.07, 0.03, 0.07)
+	mesh.size = Vector3(0.08, 0.002, 0.08)
 	marker.mesh = mesh
 	marker.material_override = _make_material(color)
 	marker.position = marker_position

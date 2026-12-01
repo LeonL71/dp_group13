@@ -74,7 +74,7 @@ func test_emergency_stop_pauses_queue() -> void:
 
 
 func test_save_and_load_program_round_trip() -> void:
-	simulation.enqueue_program(Programs.pick_and_place_program())
+	simulation.enqueue_program(Programs.square_program())
 	var before := simulation.queue.size()
 	var error := ProgramStore.save_program("unit_test_program", simulation.export_program())
 	assert_eq(error, OK, "program saved")
@@ -121,16 +121,16 @@ func test_spec_describes_the_robot_without_exposing_it() -> void:
 	assert_eq(spec.tools.size(), 2, "both tools listed")
 	assert_eq(spec.strategies.size(), 3, "three control strategies listed")
 	assert_true(spec.joints[0]["visual"] is Dictionary, "presentation block travels in the spec")
-	assert_true(float(spec.joints[0]["max_deg"]) > float(spec.joints[0]["min_deg"]), "limits in degrees")
+	assert_true(float(spec.joints[0]["max"]) > float(spec.joints[0]["min"]), "limits in display units")
 
 
 func test_snapshot_mirrors_the_model() -> void:
 	simulation.set_manual_joint(&"base", deg_to_rad(20.0))
 	run_for(simulation, 0.1)
 	var snap := simulation.snapshot()
-	assert_eq(snap.joint_values_deg.size(), simulation.spec.joints.size(), "one value per joint")
+	assert_eq(snap.joint_values.size(), simulation.spec.joints.size(), "one value per joint")
 	assert_eq(snap.joint_transforms.size(), simulation.spec.joints.size(), "one transform per joint")
-	assert_true(snap.joint_values_deg[0] > 0.0, "base has started moving")
+	assert_true(snap.joint_values[0] > 0.0, "base has started moving")
 	assert_true(snap.allows_manual_input, "manual mode reported")
 	assert_eq(snap.strategy_id, &"manual", "strategy reported")
 	assert_eq(snap.tool_type, &"gripper", "tool reported")
@@ -139,10 +139,10 @@ func test_snapshot_mirrors_the_model() -> void:
 
 func test_snapshot_is_a_copy() -> void:
 	var snap := simulation.snapshot()
-	var before := snap.joint_values_deg[0]
+	var before := snap.joint_values[0]
 	simulation.set_manual_joint(&"base", deg_to_rad(40.0))
 	run_for(simulation, 0.2)
-	assert_almost_eq(snap.joint_values_deg[0], before, "an old snapshot does not change")
+	assert_almost_eq(snap.joint_values[0], before, "an old snapshot does not change")
 
 
 func test_enqueue_rejects_commands_for_unknown_joints() -> void:

@@ -40,5 +40,11 @@ func to_dict() -> Dictionary:
 ## False when the command does not apply to the given robot (e.g. unknown joint).
 ## `Simulation` and `CommandQueue.load_from_dict_array` use it to reject such commands
 ## instead of silently queueing something that can never do anything.
+## Called when the command joins a queue for `robot` (before the validity check), so
+## it can look things up it only needs for display, such as a joint's unit.
+func on_enqueued(_robot: RobotModel) -> void:
+	pass
+
+
 func is_valid_for(_robot: RobotModel) -> bool:
 	return true
