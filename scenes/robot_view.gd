@@ -12,8 +12,6 @@ var _simulation: Simulation
 var _pivots: Array[Node3D] = []
 var _tool_mount: Node3D
 var _tool_view: ToolView
-const HUB_RADIUS := 0.03
-const HUB_LENGTH := 0.075
 
 var _tool_dirty := false
 var _piece_nodes: Array[MeshInstance3D] = []
@@ -94,15 +92,6 @@ func _build_joint_visual(joint: Dictionary, pivot: Node3D, parent: Node3D) -> vo
 	if visual.is_empty():
 		return
 	_add_visual_group(visual, pivot, "mesh_" + joint_id)
-
-	# A hub along the rotation axis marks the joint so the structure is readable.
-	if not bool(joint.get("prismatic", false)):
-		var hub := MeshInstance3D.new()
-		hub.name = "hub_" + joint_id
-		hub.mesh = _cylinder_mesh(HUB_RADIUS, HUB_LENGTH)
-		hub.material_override = _make_material(Color.html(String(visual.get("hub_color", "2a3039"))))
-		hub.basis = _basis_along(_vec3(joint.get("axis", Vector3.UP)))
-		pivot.add_child(hub)
 
 
 ## A visual and the extra pieces listed under its `parts` key.

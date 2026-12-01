@@ -67,22 +67,7 @@ func test_the_last_joint_reaches_the_tool() -> void:
 	_assert_point(own["to"], tool_mount, "ends at the tool mount")
 
 
-func test_a_joint_without_any_link_still_has_a_visible_hub() -> void:
-	simulation.add_joint({"name": "Zero", "origin": [0.0, 0.0, 0.0]}, 99)
-	simulation.apply_design(_with_tool_mount_zero(simulation.get_definition()))
-	var view := _view()
-	var hub := view.find_child("hub_zero", true, false) as MeshInstance3D
-	assert_true(hub != null, "the hub exists")
-	assert_true(hub.mesh != null, "and has a mesh")
-	view.free()
-
-
-func _with_tool_mount_zero(definition: Dictionary) -> Dictionary:
-	definition["tool_mount"] = [0.0, 0.0, 0.0]
-	return definition
-
-
-func test_a_prismatic_joint_gets_a_rail_and_a_block() -> void:
+func test_a_prismatic_joint_gets_a_rail_and_no_block() -> void:
 	simulation.add_joint({"name": "Slide", "kind": "prismatic", "axis": [0.0, 1.0, 0.0],
 			"min": 0, "max": 80, "origin": [0.0, 0.05, 0.0]}, 5)
 	var joint := simulation.get_definition()["joints"][5] as Dictionary
@@ -90,11 +75,18 @@ func test_a_prismatic_joint_gets_a_rail_and_a_block() -> void:
 	assert_eq(rail["type"], "rod", "rail")
 	var end: Array = rail["to"]
 	assert_almost_eq(float(end[1]), 0.13, "rail covers the 80 mm of travel", 0.0001)
-	var parts: Array = (joint["visual"] as Dictionary).get("parts", [])
-	var has_block: bool = (joint["visual"] as Dictionary)["type"] == "box"
-	for part in parts:
-		has_block = has_block or part["type"] == "box"
-	assert_true(has_block, "a block marks the sliding part")
+	assert_false((joint["visual"] as Dictionary).has("parts"), "no extra blocks")
+	assert_true((joint["visual"] as Dictionary)["type"] != "box", "no block around the joint")
+
+
+func test_no_hubs_or_blocks_are_drawn_around_new_joints() -> void:
+	simulation.add_joint({"name": "Extra", "origin": [0.0, 0.06, 0.0]}, 3)
+	simulation.add_joint({"name": "Slide", "kind": "prismatic", "axis": [0.0, 1.0, 0.0], "max": 50}, 99)
+	var view := _view()
+	assert_true(view.find_child("hub_extra", true, false) == null, "no hub")
+	assert_true(view.find_child("hub_slide", true, false) == null, "no hub")
+	assert_true(view.find_child("mesh_slide_part_0", true, false) == null, "no block part")
+	view.free()
 
 
 func test_the_spec_carries_axis_and_link_visual() -> void:
@@ -148,15 +140,6 @@ func test_the_new_link_follows_the_joint_when_it_turns() -> void:
 	var link := view.find_child("link_extra", true, false) as MeshInstance3D
 	var ends := _rod_ends(link)
 	assert_vec3(ends[1], Vector3(0.0, 0.06, 0.0), "the incoming rod stays attached to the previous joint", 0.0005)
-	view.free()
-
-
-func test_a_hub_lies_along_the_joint_axis() -> void:
-	simulation.add_joint({"name": "Extra", "axis": [1.0, 0.0, 0.0], "origin": [0.0, 0.06, 0.0]}, 3)
-	var view := _view()
-	var hub := view.find_child("hub_extra", true, false) as MeshInstance3D
-	assert_true(hub != null, "hub exists")
-	assert_true(absf(hub.basis.y.dot(Vector3.RIGHT)) > 0.999, "the cylinder points along X")
 	view.free()
 
 

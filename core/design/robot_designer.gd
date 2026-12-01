@@ -192,18 +192,17 @@ static func slug(text: String) -> String:
 ##   - `link_visual` (drawn in the previous joint's frame): a rod from the previous
 ##     joint to the new one, or for a prismatic joint the rail it slides on;
 ##   - `visual` (drawn in the joint's own frame): a rod from the new joint to the next
-##     joint (or the tool), plus a block for a prismatic joint. The view adds an orange
-##     hub along the axis of a rotational joint.
+##     joint (or the tool). Only thin rods are drawn, no blocks or hubs around joints.
 static func default_visuals(kind: String, axis: Array, origin: Array, upper: float,
 		next_origin: Variant) -> Dictionary:
 	var accent := "7fb2e5"
 	var start := Vector3(origin[0], origin[1], origin[2])
-	var own := {"type": "none", "hub_color": "ffb02e"}
+	var own := {"type": "none"}
 	if next_origin is Array and (next_origin as Array).size() >= 3:
 		var next := Vector3(float(next_origin[0]), float(next_origin[1]), float(next_origin[2]))
 		if next.length() > 0.01:
 			own = {"type": "rod", "from": [0.0, 0.0, 0.0], "to": [next.x, next.y, next.z],
-					"width": 0.045, "color": accent, "hub_color": "ffb02e"}
+					"width": 0.045, "color": accent}
 	var link := {}
 	if kind == PRISMATIC:
 		var direction := Vector3(axis[0], axis[1], axis[2]).normalized()
@@ -211,11 +210,6 @@ static func default_visuals(kind: String, axis: Array, origin: Array, upper: flo
 		var rail_end := start + direction * travel
 		link = {"type": "rod", "from": [0.0, 0.0, 0.0], "to": [rail_end.x, rail_end.y, rail_end.z],
 				"width": 0.02, "color": "5d6772"}
-		var block := {"type": "box", "size": [0.06, 0.06, 0.06], "offset": [0.0, 0.0, 0.0], "color": "ffb02e"}
-		if own["type"] == "none":
-			own = block
-		else:
-			own["parts"] = [block]
 	elif start.length() > 0.01:
 		link = {"type": "rod", "from": [0.0, 0.0, 0.0], "to": [start.x, start.y, start.z],
 				"width": 0.045, "color": accent}
