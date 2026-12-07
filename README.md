@@ -21,7 +21,6 @@ telemetry with graphs, and a control GUI that builds itself from the robot defin
 | [Resources](docs/resources.md) | Foreign libraries, assets, tools and licences |
 | [Extending](docs/extending.md) | Additive recipes for every plug-in family |
 | [AI usage](AI_USAGE.md) | Tool cards, use cases and verification |
-| [Presentation](presentation/presentation.pdf) | 16:9 TU Graz ITI Beamer deck ([source](presentation/presentation.tex)) |
 
 ---
 
@@ -319,14 +318,6 @@ frame. Rendering and GUI wiring are not unit-tested; they were verified by runni
 simulation and inspecting the result.
 
 ---
-
-## Presentation
-
-The 16:9 TU Graz ITI Beamer deck is in [`presentation/presentation.pdf`](presentation/presentation.pdf),
-with its source in [`presentation/presentation.tex`](presentation/presentation.tex). The theme assets are
-included; compile from `presentation/` with `tectonic presentation.tex` (or `latexmk -pdf`).
-The [15-minute speaking plan](presentation/SPEAKING.md) maps the the slides to the
-course time limit and lists what to skip when rehearsing.
 
 ## Evaluation metrics
 

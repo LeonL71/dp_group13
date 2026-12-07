@@ -5,3 +5,6 @@
 # Local editor / export artefacts
 export_presets.cfg
 *.tmp
+
+# Talk slides are kept locally, not in the repository
+presentation/

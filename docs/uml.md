@@ -6,10 +6,6 @@ machine families and three runtime sequences. The goal is to make the pattern
 roles and the dependency direction visible, not to list every method in the
 project.
 
-The two diagrams under `presentation/figures/` are a deliberately simplified
-subset for the 15-minute talk; this page and `docs/uml/` are the canonical,
-fuller views.
-
 The project is written in GDScript, so the class diagrams use the UML notation
 that maps naturally to it:
 

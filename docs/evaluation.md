@@ -130,7 +130,6 @@ diagrams, plus clear communication of the patterns. The repository now contains:
 | [`docs/extending.md`](extending.md) | Eight extension recipes with code and data examples |
 | [`REFACTORING.md`](../REFACTORING.md) | Design-review findings and the change made for each |
 | [`AI_USAGE.md`](../AI_USAGE.md) | AI tools, use cases and verification |
-| [`presentation/presentation.pdf`](../presentation/presentation.pdf) | 22-slide TU Graz ITI deck with UML, metrics and resources |
 
 Additional documentation is embedded in the code: every core class has a doc
 comment stating its role and, where relevant, its pattern (for example

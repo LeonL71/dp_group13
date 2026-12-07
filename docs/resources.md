@@ -68,9 +68,6 @@ These tools were used to produce documentation, not to run the simulation.
 | **Java** | 21 | per the installed JDK (documentation tool only) | Runs the PlantUML JAR | No |
 | **Godot headless** | 4.7.2 | MIT | Runs the test suite, imports `.uid` files | No — part of the Godot install |
 | **Git** | Any recent version | GPL-2.0 | Version control | No |
-| **TU Graz ITI Beamer theme** | 2018 | CC BY 4.0 (see `presentation/NOTICE`) | Slides only; not part of the program | Yes — `presentation/theme/` |
-| **Tectonic** | 0.17.0 | MIT | Compiles the LaTeX deck | No — build tool |
-| **LaTeX packages** | TeX Live | LPPL and others | Typesetting the deck | No — build tool |
 
 PlantUML is a documentation tool: its GPL licence applies to PlantUML itself, not
 to the generated diagram images or to this project. The JAR is not distributed
