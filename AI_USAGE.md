@@ -43,7 +43,7 @@ verification.
 | **Representative prompt (paraphrased)** | "Cross-check the Beamer deck against the current code and the course requirements; list factual mismatches." |
 | **Outputs** | Documentation text, UML sources and renders, LaTeX edits, review notes; every factual change was checked against the source |
 | **Verification** | Claims were checked against the current source and a fresh test run; the deck compiles with Tectonic; diagrams are generated from the committed PlantUML sources |
-| **Human responsibility** | Final wording, design decisions, evaluation scores and submission |
+| **Human responsibility** | Final wording, design decisions, evaluation and submission |
 
 **Use case in one sentence:** use an AI agent to turn the implemented design into
 consistent documentation and slides, then verify every factual claim against the
@@ -71,7 +71,7 @@ code.
 
 * The architecture (MVC, Observer, State, Strategy and the supporting patterns)
   comes from the proposal and the team's design work.
-* The evaluation scores are the team's self-assessment, backed by the evidence in
+* The evaluation is the team's own judgement, backed by the evidence in
   [`docs/evaluation.md`](docs/evaluation.md).
 * AI output was treated as a draft: it was compiled, tested, read and corrected
   before it became part of the submission.

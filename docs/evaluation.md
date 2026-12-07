@@ -1,31 +1,37 @@
-# Evaluation metrics — self-assessment
+# Evaluation metrics
 
 This file answers the evaluation section of the group 13 proposal: the five
 metrics from the brief, plus the two metrics the proposal adds (extension cost
 and engine independence). It also maps the five proposal milestones to the code.
 
-The scores are a **self-assessment on a 1–5 scale**, not an external grade. Each
-score lists the evidence behind it and the limitation that keeps it from being
-higher, so the reader can check or challenge the claim.
+Each metric lists the evidence behind it and its main limitation, so the reader
+can check or challenge the claim.
 
 Assessed on 6 December 2026, at commit `7edaafa`, with Godot 4.7.2.
 
 ---
 
-## Scorecard
+## Summary
 
-| Metric | Score | Verdict | Strongest evidence | Main limitation |
-| --- | --- | --- | --- | --- |
-| Scalability (OCP) | 4 / 5 | Strong | Joints, tools, sensors, commands, strategies and profiles are discovered from folders or data; the GUI is built from the model | New joints get a slider but no keyboard binding; the queue's *recording* buttons are not generic |
-| Documentation | 4 / 5 | Strong | README, six focused documents, 8 UML diagrams, doc comments on every core class | No generated API reference and no automated check that docs match code |
-| Testability | 5 / 5 | Excellent | 171 headless tests / 674 assertions in a few seconds; core has no `Node`, `FileAccess`, `Input` or scene-tree calls | GUI and rendering are not unit-tested |
-| Coupling | 4 / 5 | Strong | One-way dependencies; `core/` imports nothing from the outer layers; facade plus read models; weak observer refs | `Simulation` is a broad facade; `QueuePanel` and `DesignPanel` call I/O adapters directly |
-| Cohesion | 4 / 5 | Strong | One responsibility per core class; state behaviour lives in the states; injected registries | `QueuePanel` mixes queue, program and CSV concerns; `DesignPanel` mixes design editing and import/export; `Simulation` orchestrates many collaborators |
-| Extension cost | 5 / 5 | Excellent | Most extensions are 1 new file plus one data entry; a joint or robot is data-only; a new grip is 3–6 files | A new recordable command still needs a button in `QueuePanel`; plugin discovery needs an import pass |
-| Engine independence | 4 / 5 | Met (within Godot) | Model and tests run with `--headless`; no scene tree, rendering, input or file I/O in `core/` | The model still uses GDScript, `RefCounted` and Godot math types; it is not portable to another engine as-is |
+### Course metrics
 
-**Overall:** the design meets the five required metrics and both proposal-specific
-metrics. The weakest points are the hand-written recording UI for commands, the
+| Metric | Strongest evidence | Main limitation |
+| --- | --- | --- |
+| Scalability (OCP) | Joints, tools, sensors, commands, strategies and profiles are discovered from folders or data; the GUI is built from the model | New joints get a slider but no keyboard binding; the queue's *recording* buttons are not generic |
+| Documentation | README, six focused documents, 8 UML diagrams, doc comments on every core class | No generated API reference and no automated check that docs match code |
+| Testability | 171 headless tests / 674 assertions in a few seconds; core has no `Node`, `FileAccess`, `Input` or scene-tree calls | GUI and rendering are not unit-tested |
+| Coupling | One-way dependencies; `core/` imports nothing from the outer layers; facade plus read models; weak observer refs | `Simulation` is a broad facade; `QueuePanel` and `DesignPanel` call I/O adapters directly |
+| Cohesion | One responsibility per core class; state behaviour lives in the states; injected registries | `QueuePanel` mixes queue, program and CSV concerns; `DesignPanel` mixes design editing and import/export; `Simulation` orchestrates many collaborators |
+
+### Proposal metrics
+
+| Metric | Strongest evidence | Main limitation |
+| --- | --- | --- |
+| Extension cost | Most extensions are 1 new file plus one data entry; a joint or robot is data-only; a new grip is 3–6 files | A new recordable command still needs a button in `QueuePanel`; plugin discovery needs an import pass |
+| Engine independence | Model and tests run with `--headless`; no scene tree, rendering, input or file I/O in `core/` | The model still uses GDScript, `RefCounted` and Godot math types; it is not portable to another engine as-is |
+
+**Overall:** the evidence supports the five course metrics and extension cost; engine
+independence is met only in part. The weakest points are the hand-written recording UI for commands, the
 lack of GUI automation, and the fact that "engine independence" means *headless
 Godot*, not *engine-agnostic source code*. All three are stated as limitations
 rather than hidden.
@@ -61,7 +67,7 @@ for a design-patterns project.
 
 ---
 
-## 1. Scalability — 4 / 5
+## 1. Scalability
 
 The proposal defines scalability through the Open-Closed Principle: new features
 should not require editing existing code. The project implements this with two
@@ -96,7 +102,7 @@ registry tests (`tests/test_registry.gd`, `tests/test_simulation.gd`) assert tha
 each built-in kind is discovered, and the GUI is generated from `RobotSpec`, not
 from a hard-coded widget list.
 
-### Why not 5 / 5
+### Limitations
 
 * The keyboard map in `scenes/main.gd` is a fixed table of five joint ids. A new
   joint gets a slider and a 3D mesh, but no key binding until the table is edited.
@@ -113,7 +119,7 @@ proposal asked for (joints, sensors, grips) are genuinely additive.
 
 ---
 
-## 2. Documentation — 4 / 5
+## 2. Documentation
 
 The proposal links this metric to standard artifacts: UML class and sequence
 diagrams, plus clear communication of the patterns. The repository now contains:
@@ -142,7 +148,7 @@ fit the design: a component view for the layers, class diagrams for the domain
 and control models, state machine diagrams for the robot and both tools, and
 sequence diagrams for manual control, queue execution and program persistence.
 
-### Why not 5 / 5
+### Limitations
 
 * There is no generated API reference; the doc comments are the API reference.
 * The diagrams are maintained by hand (PlantUML sources). A code change can make
@@ -158,7 +164,7 @@ gap is tooling, not coverage.
 
 ---
 
-## 3. Testability — 5 / 5
+## 3. Testability
 
 Testability was designed in, not added afterwards:
 
@@ -201,11 +207,11 @@ Latest run:
 171 tests, 674 assertions, 171 passed, 0 failed (a few seconds)
 ```
 
-### Why 5 / 5
+### Supporting points
 
 The proposal's testability metric asks how easily components can be isolated,
 mocked and unit-tested. The model can be built and ticked in a headless process
-with no window; the test suite proves it 87 times. The remaining untested areas
+with no window; the test suite does exactly that. The remaining untested areas
 are the Godot view layer and rendering, which are outside the model and are
 documented as a limitation. This is the strongest metric of the project.
 
@@ -220,7 +226,7 @@ documented as a limitation. This is the strongest metric of the project.
 
 ---
 
-## 4. Coupling — 4 / 5
+## 4. Coupling
 
 The dependency rule is simple: **arrows point inward**.
 
@@ -255,7 +261,7 @@ plain data. `RegistryLoader` is the one `io/` class that creates a `core/` type
 * **Plain-data commands.** `to_dict()` / `configure()` make persistence a data
   round-trip; `ProgramStore` does not know what a command is.
 
-### Why not 5 / 5
+### Limitations
 
 * `Simulation` exposes public fields (`robot`, `queue`, `telemetry`, `sensors`,
   `strategy`, `registries`) as well as methods. Tests and some UI code can reach
@@ -274,7 +280,7 @@ replaced without touching it.
 
 ---
 
-## 5. Cohesion — 4 / 5
+## 5. Cohesion
 
 Cohesion is high where it matters most: the model classes have one reason to
 change, and the state pattern keeps mode-specific behaviour inside the states.
@@ -300,7 +306,7 @@ The largest files are `ui/queue_panel.gd` (319 lines), `core/simulation.gd`
 and `ui/control_panel.gd` (240). Size alone is not a cohesion failure, but it
 shows where the responsibilities are concentrated.
 
-### Why not 5 / 5
+### Limitations
 
 * `QueuePanel` has three reasons to change: the queue view/controller, the saved
   program UI and the telemetry CSV button. A stricter split would be
@@ -320,11 +326,11 @@ add indirection without making the model easier to test or extend.
 
 ---
 
-## 6. Extension cost — 5 / 5
+## 6. Extension cost
 
 The proposal adds "extension cost: how much time and effort it takes to add new
 extensions without modifying the existing code". The project measures this in
-files and edits, not in stopwatch time; the recipes are in
+files and edits, not in time (no timings were recorded); the recipes are in
 [`docs/extending.md`](extending.md).
 
 | Extension | Files to add | Edits to existing code | Edits to data | Result |
@@ -354,7 +360,7 @@ additive.
 
 ---
 
-## 7. Engine independence — 4 / 5
+## 7. Engine independence
 
 The proposal defines this as "testing the core logic as a standalone and testing
 the movement logic without running the engine itself". The project meets that
