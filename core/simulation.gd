@@ -165,6 +165,7 @@ func _capture_state() -> Dictionary:
 		"tool": active_tool.id if active_tool != null else &"",
 		"time": time,
 		"paused": paused,
+		"frozen": robot.is_frozen(),
 	}
 
 
@@ -182,6 +183,9 @@ func _restore_state(kept: Dictionary) -> void:
 	robot.select_tool_by_id(kept["tool"])
 	time = float(kept["time"])
 	paused = bool(kept["paused"])
+	# A rebuilt robot starts idle; an emergency stop must survive a redesign.
+	if bool(kept.get("frozen", false)):
+		emergency_stop()
 
 
 # --- Time -------------------------------------------------------------------

@@ -312,3 +312,43 @@ func test_redesigning_while_the_cycle_runs_is_safe() -> void:
 	simulation.set_strategy(&"auto_cycle")
 	run_for(simulation, 0.5)
 	assert_true(simulation.queue.is_running() or not simulation.snapshot().strategy_note.is_empty(), "it can start again")
+
+
+# --- emergency stop ----------------------------------------------------------
+
+func test_an_emergency_stop_survives_adding_a_joint() -> void:
+	simulation.emergency_stop()
+	assert_true(simulation.robot.is_frozen(), "frozen before")
+	simulation.add_joint({"name": "Extra"}, 2)
+	assert_true(simulation.robot.is_frozen(), "still frozen after the redesign")
+	assert_eq(simulation.robot.get_state_id(), &"fault", "in the fault state")
+
+
+func test_a_frozen_arm_does_not_move_after_a_redesign() -> void:
+	simulation.set_manual_joint(&"base", deg_to_rad(40.0))
+	run_for(simulation, 0.3)
+	simulation.emergency_stop()
+	simulation.add_joint({"name": "Extra"}, 2)
+	var before := simulation.robot.get_joint(&"base").value
+	simulation.set_manual_joint(&"base", deg_to_rad(-40.0))
+	run_for(simulation, 1.0)
+	assert_eq(simulation.robot.get_joint(&"base").value, before, "the base stays where it stopped")
+
+
+func test_resetting_after_a_redesign_unfreezes_the_arm() -> void:
+	simulation.emergency_stop()
+	simulation.add_joint({"name": "Extra"}, 2)
+	simulation.reset_emergency_stop()
+	assert_false(simulation.robot.is_frozen(), "motion allowed again")
+	assert_eq(simulation.robot.get_state_id(), &"idle", "idle after the reset")
+
+
+func test_the_queue_stays_paused_after_an_emergency_stop_and_redesign() -> void:
+	simulation.emergency_stop()
+	simulation.add_joint({"name": "Extra"}, 2)
+	assert_false(simulation.queue.is_running(), "the program does not restart by itself")
+
+
+func test_without_an_emergency_stop_the_robot_stays_idle_after_a_redesign() -> void:
+	simulation.add_joint({"name": "Extra"}, 2)
+	assert_false(simulation.robot.is_frozen(), "not frozen")
