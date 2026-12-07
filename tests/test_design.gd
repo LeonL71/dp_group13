@@ -318,3 +318,19 @@ func test_the_design_panel_adds_a_joint_through_the_simulation() -> void:
 	panel._on_add_joint()
 	assert_true(panel._message.text.length() > 0, "an error is shown when the form is invalid")
 	panel.free()
+
+func test_a_damaged_design_is_ignored() -> void:
+	var directory := "user://test_designs"
+	DirAccess.make_dir_recursive_absolute(directory)
+	for text in ['{"id": "x"}', '{"joints": []}', '{"joints": "x"}', '{"joints": [1]}', '{"joints": [{}], "tools": "x"}']:
+		FileAccess.open(DesignStore.path_for(&"damaged", directory), FileAccess.WRITE).store_string(text)
+		assert_true(DesignStore.load_design(&"damaged", directory).is_empty(), "ignored: " + text)
+	DesignStore.delete_design(&"damaged", directory)
+
+
+func test_a_program_without_a_command_list_is_rejected() -> void:
+	var path := "user://test_damaged_program.json"
+	for text in ['{"commands": "x"}', '{"commands": {}}', '{"name": "x"}']:
+		FileAccess.open(path, FileAccess.WRITE).store_string(text)
+		assert_true(ProgramStore.load_program(path).is_empty(), "rejected: " + text)
+	DirAccess.remove_absolute(path)

@@ -1,0 +1,50 @@
+@startuml
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam ArrowColor #475569
+skinparam ParticipantPadding 6
+skinparam BoxPadding 6
+skinparam sequenceArrowThickness 1.2
+
+title Sequence - saving and loading a program
+
+autonumber
+actor User
+participant "QueuePanel\n(ui/)" as QP
+participant "Simulation\n(core/)" as SIM
+participant "CommandQueue" as QUEUE
+participant "ProgramStore\n(io/)" as STORE
+participant "user://programs" as FS
+participant "Registries" as REG
+
+== Save ==
+User -> QP : enter name, click Save
+QP -> SIM : export_program()
+SIM -> QUEUE : to_dict_array()
+QUEUE --> SIM : Array[Dictionary]
+SIM --> QP : commands
+QP -> STORE : save_program(name, commands)
+STORE -> FS : write JSON (name, version, saved_at, commands)
+STORE --> QP : Error.OK
+
+== Load ==
+User -> QP : select program, click Load
+QP -> STORE : load_program(path)
+STORE -> FS : read JSON
+STORE --> QP : {name, version, commands}
+QP -> SIM : load_program_data(commands)
+SIM -> QUEUE : load_from_dict_array(commands, robot)
+QUEUE -> REG : command_from_dict(entry)
+REG --> QUEUE : Command instance
+QUEUE --> SIM : accepted count
+SIM --> QP : accepted count
+QP -> QP : refresh queue list
+
+note right of QP
+  ProgramStore is called from the view
+  layer, but it only reads and writes
+  plain data. Simulation performs no I/O.
+end note
+@enduml

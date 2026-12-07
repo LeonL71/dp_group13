@@ -1,0 +1,52 @@
+@startuml
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam ArrowColor #475569
+skinparam ParticipantPadding 6
+skinparam BoxPadding 6
+skinparam sequenceArrowThickness 1.2
+
+title Sequence - running a queued program
+
+autonumber
+actor User
+participant "QueuePanel\n(ui/)" as QP
+participant "Simulation\n(core/)" as SIM
+participant "QueueStrategy" as STRAT
+participant "CommandQueue" as QUEUE
+participant "Command" as CMD
+participant "RobotModel" as ROBOT
+participant "Joint" as JOINT
+
+User -> QP : click Run
+QP -> SIM : start_queue()
+SIM -> SIM : set_strategy("queue")
+SIM -> STRAT : on_enter()
+STRAT -> QUEUE : start()
+
+loop every fixed simulation step
+  SIM -> STRAT : update(step)
+  STRAT -> QUEUE : tick(step, robot)
+  alt first tick of a command
+    QUEUE -> CMD : execute(robot)
+    CMD -> ROBOT : set_joint_target(...)
+  else command still running
+    QUEUE -> CMD : update(step, robot)
+  end
+  SIM -> ROBOT : tick(step)
+  ROBOT -> JOINT : advance(step)
+end
+
+QUEUE --> SIM : notify(queue_changed / queue_finished)
+SIM --> QP : relayed observer event
+QP -> QP : rebuild list and status
+
+note right of QUEUE
+  One command is active at a time.
+  pause() sticks until resume(); only
+  AutoCycleStrategy restarts a finished
+  queue.
+end note
+@enduml

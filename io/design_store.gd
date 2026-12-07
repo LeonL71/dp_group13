@@ -37,10 +37,20 @@ static func load_design(robot_id: StringName, directory: String = DEFAULT_DIRECT
 	if not FileAccess.file_exists(path):
 		return {}
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not (parsed is Dictionary):
+	if not (parsed is Dictionary and _is_usable(parsed)):
 		push_warning("DesignStore: %s is not a valid robot design, ignoring it" % path)
 		return {}
 	return parsed
+
+
+## A usable design has at least one joint and the right container types.
+static func _is_usable(design: Dictionary) -> bool:
+	var joints: Variant = design.get("joints")
+	if not (joints is Array) or joints.is_empty():
+		return false
+	if not joints.all(func(joint: Variant) -> bool: return joint is Dictionary):
+		return false
+	return design.get("tools", []) is Array and design.get("sensors", []) is Array 			and design.get("home", {}) is Dictionary
 
 
 static func delete_design(robot_id: StringName, directory: String = DEFAULT_DIRECTORY) -> bool:

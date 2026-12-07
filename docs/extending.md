@@ -221,7 +221,8 @@ func update(delta: float) -> void:
     context.robot.set_joint_target(&"base", deg_to_rad(45.0 * sin(_t)))
 ```
 
-A strategy works on its `ControlContext` (`context.robot`, `context.queue`). It appears in
+A strategy works on its `ControlContext` (`context.robot`, `context.queue`,
+`context.workspace`). It appears in
 the strategy dropdown (sorted by id) and is selectable with the number keys /
 `set_strategy(&"sinusoid")`. To run the command queue, extend `ProgramStrategy` and fill in
 `_on_entered()` / `_prepare_queue()` instead; never restart a paused queue there.

@@ -1,0 +1,59 @@
+@startuml
+!pragma layout smetana
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam packageStyle rectangle
+skinparam ArrowColor #475569
+skinparam PackageBorderColor #94A3B8
+skinparam PackageBackgroundColor #F8FAFC
+skinparam NoteBackgroundColor #FFF7ED
+skinparam NoteBorderColor #D97706
+
+title Component view - layers and dependency direction
+
+package "data/" as DATA {
+  [robots/*.json] as JSON
+}
+package "io/ - file system adapters" as IO {
+  [loaders, stores, exporters\nRobotLoader / RegistryLoader / DesignStore\nProgramStore / TelemetryExporter / ScriptScanner] as IOADAPT
+}
+package "core/ - model and rules\n(no Node, no file I/O)" as CORE {
+  [Simulation] as SIM
+  [RobotModel / Joint / Tool\nSensors / TelemetryRecorder] as ROBOT
+  [CommandQueue / Command\nPickAndPlacePlanner] as QUEUE
+  [Control strategies / Registries] as STRAT
+  [RobotDesigner / ArmKinematics\nWorkspace / Workpiece] as DESIGN
+  [RobotSpec / SimulationSnapshot] as READ
+}
+package "ui/ - MVC view and controller" as UI {
+  [MainUI / panels / graph / InputGuard\nControlPanel / QueuePanel / DesignPanel\nTelemetryGraph] as UIALL
+}
+package "scenes/ - 3D view and composition root" as SCENES {
+  [main.gd / RobotView / ToolView / OrbitCamera] as MAIN
+}
+package "tests/ - headless suites" as TESTS {
+  [run_tests.gd + test_*.gd] as RUN
+}
+
+JSON <-- IOADAPT
+MAIN --> SIM
+MAIN --> UIALL
+MAIN ..> IOADAPT
+UIALL ..> SIM
+UIALL ..> IOADAPT
+SIM --> ROBOT
+SIM --> QUEUE
+SIM --> STRAT
+SIM --> DESIGN
+SIM --> READ
+QUEUE ..> DESIGN : plans poses
+RUN ..> SIM
+RUN ..> IOADAPT
+
+note bottom of CORE
+  core/ imports nothing from io/, ui/ or scenes/.
+  Outer layers depend inward through Simulation.
+end note
+@enduml

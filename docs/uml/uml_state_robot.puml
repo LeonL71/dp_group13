@@ -1,0 +1,33 @@
+@startuml
+!pragma layout smetana
+skinparam dpi 160
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 14
+skinparam ArrowColor #475569
+skinparam stateBorderColor #64748B
+skinparam stateBackgroundColor #F8FAFC
+hide empty description
+
+title Robot state machine
+
+[*] --> Idle
+Idle --> Moving : joint target set
+Moving --> Idle : all joints at target
+Idle --> Homing : home
+Moving --> Homing : home
+Homing --> Idle : home pose reached
+Idle --> Fault : estop
+Moving --> Fault : estop
+Homing --> Fault : estop
+Fault --> Idle : reset
+
+note right of Fault
+  freezes_motion() = true
+  All events except reset are ignored.
+end note
+note bottom of Homing
+  on_enter() applies the home pose;
+  the state waits until the joints stop.
+end note
+@enduml

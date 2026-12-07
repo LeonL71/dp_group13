@@ -39,15 +39,6 @@ func enqueue(command: Command) -> bool:
 	return true
 
 
-func insert_at(index: int, command: Command) -> bool:
-	if command == null:
-		return false
-	var clamped := clampi(index, 0, _commands.size())
-	_commands.insert(clamped, command)
-	notify(&"queue_changed", {})
-	return true
-
-
 func remove_at(index: int) -> Command:
 	if index < 0 or index >= _commands.size():
 		return null

@@ -1,0 +1,49 @@
+@startuml
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam ArrowColor #475569
+skinparam ParticipantPadding 6
+skinparam BoxPadding 6
+skinparam sequenceArrowThickness 1.2
+
+title Sequence - manual joint control and frame refresh
+
+autonumber
+actor User
+participant "ControlPanel\n(ui/)" as CP
+participant "Simulation\n(core/)" as SIM
+participant "RobotModel" as ROBOT
+participant "Joint" as JOINT
+participant "main.gd\n_process()" as MAIN
+participant "RobotView" as VIEW
+participant "MainUI" as UI
+
+User -> CP : drag joint slider
+CP -> SIM : set_manual_joint(id, radians)
+SIM -> SIM : allows_manual_input()
+SIM -> ROBOT : set_joint_target(id, radians)
+ROBOT -> JOINT : set_target(radians)
+JOINT --> ROBOT : target clamped to limits
+
+loop every rendered frame
+  MAIN -> SIM : advance(frame_delta)
+  SIM -> SIM : spend time in fixed 1/120 s steps
+  SIM -> ROBOT : tick(step)
+  ROBOT -> JOINT : advance(step)
+  JOINT --> ROBOT : value moves towards target
+  MAIN -> SIM : snapshot()
+  SIM --> MAIN : SimulationSnapshot (copy)
+  MAIN -> VIEW : refresh(snapshot)
+  MAIN -> UI : refresh(snapshot)
+  UI -> CP : refresh(snapshot)
+  CP -> CP : update readout / slider (unless focused)
+end
+
+note right of SIM
+  Controllers never receive a Joint or
+  RobotModel; they only see the facade
+  and the per-frame snapshot.
+end note
+@enduml

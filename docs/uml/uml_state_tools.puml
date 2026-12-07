@@ -1,0 +1,43 @@
+@startuml
+!pragma layout smetana
+skinparam dpi 160
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 14
+skinparam ArrowColor #475569
+skinparam stateBorderColor #64748B
+skinparam stateBackgroundColor #F8FAFC
+
+title Tool state machines
+
+state "GripperTool" as Gripper {
+  [*] --> Open
+  Open --> Closing : close / toggle
+  Closing --> Closed : amount <= 0.001
+  Closing --> Opening : open
+  Closed --> Opening : open / toggle
+  Opening --> Open : amount >= 0.999
+  Opening --> Closing : close
+}
+
+state "SuctionTool" as Suction {
+  [*] --> Off
+  Off --> SpinningUp : on / toggle
+  SpinningUp --> On : vacuum_level >= 0.999
+  SpinningUp --> SpinningDown : off
+  On --> SpinningDown : off / toggle
+  SpinningDown --> Off : vacuum_level <= 0.001
+  SpinningDown --> SpinningUp : on
+}
+
+note bottom of Gripper
+  closing / opening are transitional:
+  is_transitional() = true and the
+  tool reports "closing..." / "opening...".
+end note
+note bottom of Suction
+  spinning_up / spinning_down are
+  transitional and report
+  "changing vacuum...".
+end note
+@enduml

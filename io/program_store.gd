@@ -40,7 +40,7 @@ static func load_program(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	return parsed if parsed is Dictionary else {}
+	return parsed if parsed is Dictionary and parsed.get("commands") is Array else {}
 
 
 static func list_programs(directory: String = DEFAULT_DIRECTORY) -> Array[String]:

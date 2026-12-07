@@ -1,0 +1,194 @@
+@startuml
+!pragma layout smetana
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #475569
+skinparam classBorderColor #64748B
+skinparam classBackgroundColor #F8FAFC
+skinparam classHeaderBackgroundColor #E2E8F0
+skinparam NoteBackgroundColor #FFF7ED
+skinparam NoteBorderColor #D97706
+hide empty members
+
+title Domain model - robot, tools, sensors and states
+
+class Observable {
+  +attach(observer): bool
+  +detach(observer): bool
+  +notify(event, payload)
+}
+
+class RobotModel {
+  +id: StringName
+  +joints: Joint[]
+  +tools: Tool[]
+  +home_pose: Dictionary
+  +tool_mount: Vector3
+  +configure(definition, registries)
+  +tick(delta)
+  +set_joint_target(id, radians): bool
+  +get_end_effector_transform(): Transform3D
+  +get_end_effector_transform_with(overrides): Transform3D
+  +get_grip_point(): Vector3
+  +snapshot_pose_deg(): Dictionary
+  +go_home(): bool
+}
+
+class Joint {
+  +id: StringName
+  +kind: Kind
+  +value: float
+  +target: float
+  +min_value: float
+  +max_value: float
+  +max_speed: float
+  +profile: MotionProfile
+  +set_target(radians)
+  +advance(delta): bool
+  +get_local_transform(): Transform3D
+}
+
+class MotionProfile {
+  +type_id(): StringName
+  +shape(fraction): float
+}
+class LinearProfile
+class SmoothstepProfile
+
+class Tool {
+  +id: StringName
+  +display_name: String
+  +state_machine: StateMachine
+  +trigger(action): bool
+  +update(delta)
+  +get_status(): String
+  +get_actions(): Array
+  +get_open_amount(): float
+  +grip_offset(): float
+  +holds(width, was_holding): bool
+}
+class GripperTool {
+  +amount: float
+  +target_amount: float
+  +speed: float
+}
+class SuctionTool
+
+class StateMachine {
+  +current: State
+  +add_state(state)
+  +transition_to(id, payload): bool
+  +handle_event(event, payload): bool
+  +update(delta)
+  +get_status_text(): String
+  +freezes_motion(): bool
+}
+
+class State {
+  +machine: StateMachine
+  +get_id(): StringName
+  +on_enter(payload)
+  +on_exit()
+  +on_update(delta)
+  +on_event(event, payload): bool
+  +status_text(): String
+  +is_transitional(): bool
+  +freezes_motion(): bool
+}
+class RobotState
+class GripperState
+class SuctionState
+
+class Sensor {
+  +id: StringName
+  +display_name: String
+  +channels: StringName[]
+  +configure(robot, config)
+  +read(): Dictionary
+  +get_channel_ids(): Array
+  +get_expected_range(channel): Vector2
+}
+class JointPositionSensor
+class EndEffectorSensor
+class MotorLoadSensor
+
+class TelemetryRecorder {
+  +capacity: int
+  +add_sensor(sensor)
+  +sample()
+  +get_history(channel): Array
+  +get_latest(channel): float
+  +to_csv(): String
+}
+
+class Workspace {
+  +spots: Array[Dictionary]
+  +pieces: Workpiece[]
+  +configure(config)
+  +update(delta, grip_point, tool)
+  +get_held(): Workpiece
+  +get_held_width(): float
+  +reset_workpieces()
+}
+
+class Workpiece {
+  +id: StringName
+  +position: Vector3
+  +size: float
+}
+
+class ArmKinematics {
+  +solve_tool_down(robot, point, grip_offset)$
+  +_closed_form(robot, point, grip_offset)$
+  +_search(robot, joints, start, point, grip)$
+}
+
+Observable <|-- RobotModel
+Observable <|-- StateMachine
+RobotModel *-- "1..*" Joint : owns
+RobotModel *-- "1..*" Tool : mounts
+RobotModel *-- "1" StateMachine : robot mode
+Joint --> "1" MotionProfile : eases with
+MotionProfile <|-- LinearProfile
+MotionProfile <|-- SmoothstepProfile
+Tool *-- "1" StateMachine : tool mode
+Tool <|-- GripperTool
+Tool <|-- SuctionTool
+StateMachine o-- "1..*" State : active
+State <|-- RobotState
+State <|-- GripperState
+State <|-- SuctionState
+Sensor <|-- JointPositionSensor
+Sensor <|-- EndEffectorSensor
+Sensor <|-- MotorLoadSensor
+TelemetryRecorder o-- "1..*" Sensor : samples
+TelemetryRecorder ..> RobotModel : observes robot_ticked
+Sensor ..> RobotModel : reads (weak)
+Workspace *-- "0..*" Workpiece : holds
+Workspace ..> Tool : asks holds()
+ArmKinematics ..> RobotModel : reads chain
+
+note bottom of State
+  Concrete states:
+  Robot - idle, moving, homing, fault
+  Gripper - open, closed, opening, closing
+  Suction - off, spinning_up, on, spinning_down
+  They live in core/robot/states and
+  core/robot/tools/*/.
+end note
+
+note right of Observable
+  Observer protocol: any object with
+  on_notify(event, payload). Observers
+  are held as weak references.
+end note
+
+note right of ArmKinematics
+  Stateless helper: closed form for the
+  plain arm, damped least squares when
+  extra joints were inserted.
+end note
+@enduml

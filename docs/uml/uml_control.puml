@@ -1,0 +1,202 @@
+@startuml
+!pragma layout smetana
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #475569
+skinparam classBorderColor #64748B
+skinparam classBackgroundColor #F8FAFC
+skinparam classHeaderBackgroundColor #E2E8F0
+hide empty members
+
+title Control model - facade, commands, strategies and registries
+
+class Observable
+
+class Simulation {
+  +robot: RobotModel
+  +queue: CommandQueue
+  +telemetry: TelemetryRecorder
+  +strategy: ControlStrategy
+  +registries: Registries
+  +spec: RobotSpec
+  +workspace: Workspace
+  +setup(definition, registries)
+  +advance(frame_delta): int
+  +tick(delta)
+  +snapshot(): SimulationSnapshot
+  +set_manual_joint(id, radians): bool
+  +set_strategy(id): bool
+  +start_queue()
+  +apply_design(new_definition)
+  +add_joint(config, index): String
+  +add_sensor(config): String
+  +add_tool(config): String
+  +reset_workpieces()
+  +demo_program(id): Array
+  +export_program(): Array
+  +load_program_data(data): int
+}
+
+class RobotSpec {
+  +robot_name: String
+  +joints: Array
+  +tools: Array
+  +strategies: Array
+  +from_robot(robot, strategy_infos)$
+}
+
+class SimulationSnapshot {
+  +time: float
+  +paused: bool
+  +strategy_id: StringName
+  +joint_values_deg: Array
+  +joint_transforms: Array
+  +tool_type: StringName
+  +queue_size: int
+  +queue_status_text: String
+}
+
+class CommandQueue {
+  +enqueue(command): bool
+  +start()
+  +pause()
+  +resume()
+  +tick(delta, robot)
+  +to_dict_array(): Array
+  +load_from_dict_array(data, robot): int
+}
+
+class Command {
+  +type_id(): StringName
+  +configure(config)
+  +execute(robot)
+  +update(delta, robot): bool
+  +describe(): String
+  +to_dict(): Dictionary
+  +is_valid_for(robot): bool
+}
+class JointMoveCommand
+class ToolCommand
+class WaitCommand
+class HomeCommand
+
+class ControlStrategy {
+  +context: ControlContext
+  +configure(context)
+  +on_enter()
+  +on_exit()
+  +update(delta)
+  +allows_manual_input(): bool
+}
+class ManualStrategy
+class ProgramStrategy {
+  +on_enter()
+  +update(delta)
+  #_on_entered()
+  #_prepare_queue()
+}
+class QueueStrategy
+class AutoCycleStrategy
+
+class ControlContext {
+  +robot: RobotModel
+  +queue: CommandQueue
+  +workspace: Workspace
+}
+
+class Registries {
+  +tools: Registry
+  +sensors: Registry
+  +commands: Registry
+  +strategies: Registry
+  +profiles: Registry
+  +create_tool(type_id, robot, config)
+  +create_sensor(type_id, robot, config)
+  +create_command(type_id)
+  +create_strategy(type_id, context)
+  +create_profile(type_id)
+  +command_from_dict(data)
+}
+class Registry {
+  +register(script): bool
+  +create(type_id)
+  +get_type_ids(): Array
+}
+
+class RobotModel
+class TelemetryRecorder
+
+class Workspace {
+  +spots: Array[Dictionary]
+  +pieces: Workpiece[]
+  +update(delta, grip_point, tool)
+  +get_held(): Workpiece
+}
+class Workpiece
+
+class RobotDesigner {
+  +add_joint(definition, config, index)$
+  +add_sensor(definition, config, registries)$
+  +add_tool(definition, config, registries)$
+}
+
+class ArmKinematics {
+  +solve_tool_down(robot, point, grip_offset)$
+}
+
+class PickAndPlacePlanner {
+  +plan(robot, workspace, grip_offset)$
+}
+
+Observable <|-- Simulation
+Observable <|-- CommandQueue
+Simulation *-- "1" RobotModel
+Simulation *-- "1" CommandQueue
+Simulation *-- "1" TelemetryRecorder
+Simulation *-- "1" ControlStrategy : active
+Simulation *-- "1" Registries
+Simulation *-- "1" Workspace
+Simulation --> "1" RobotSpec : builds once
+Simulation ..> SimulationSnapshot : copies per frame
+Simulation ..> RobotDesigner : validates design
+Simulation ..> PickAndPlacePlanner : demo program
+CommandQueue o-- "0..*" Command
+CommandQueue --> Registries : rebuilds from JSON
+Command <|-- JointMoveCommand
+Command <|-- ToolCommand
+Command <|-- WaitCommand
+Command <|-- HomeCommand
+ControlStrategy <|-- ManualStrategy
+ControlStrategy <|-- ProgramStrategy
+ProgramStrategy <|-- QueueStrategy
+ProgramStrategy <|-- AutoCycleStrategy
+ControlStrategy --> "1" ControlContext
+ControlContext --> "1" RobotModel
+ControlContext --> "1" CommandQueue
+AutoCycleStrategy ..> PickAndPlacePlanner : plans each loop
+PickAndPlacePlanner ..> ArmKinematics : solves poses
+PickAndPlacePlanner ..> Workspace : reads piece/spots
+Workspace *-- "0..*" Workpiece : holds
+Registries *-- "5" Registry : tools, sensors,\ncommands, strategies, profiles
+
+note right of Command
+  Commands are self-contained and
+  serialisable: execute() once, then
+  update() every tick until true.
+end note
+
+note bottom of ProgramStrategy
+  Template Method: on_enter() and update()
+  fix the order; _on_entered() and
+  _prepare_queue() are the hooks.
+end note
+
+note right of RobotDesigner
+  Edits the robot definition; Simulation
+  rebuilds the model and carries pose,
+  queue and pieces over.
+end note
+@enduml

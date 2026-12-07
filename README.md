@@ -10,18 +10,55 @@ telemetry with graphs, and a control GUI that builds itself from the robot defin
 
 ---
 
-## Running it
+## Documentation
 
-Requires **Godot 4** (developed and tested with 4.7.2). No plugins or assets to import.
+| Document | What it covers |
+| --- | --- |
+| [Usage](docs/usage.md) | Install, run, first start, controls, file locations, troubleshooting |
+| [Patterns](docs/patterns.md) | Every pattern, its use case, collaborators and trade-offs |
+| [UML](docs/uml.md) | Component, class, state and sequence diagrams |
+| [Evaluation](docs/evaluation.md) | Proposal metrics, measured evidence and limitations |
+| [Resources](docs/resources.md) | Foreign libraries, assets, tools and licences |
+| [Extending](docs/extending.md) | Additive recipes for every plug-in family |
+| [AI usage](AI_USAGE.md) | Tool cards, use cases and verification |
+| [Presentation](presentation/presentation.pdf) | 16:9 TU Graz ITI Beamer deck ([source](presentation/presentation.tex)) |
+
+---
+
+## Run the simulation
+
+**Tested with:** Godot **4.7.2 stable (standard edition, GDScript; not .NET)**, Windows 11,
+GL Compatibility renderer. No plugins, assets or network access are needed.
+`project.godot` is in the **repository root** (the folder you get from `git clone`).
+
+**A. Editor.** Open Godot's Project Manager, choose *Import*, select `project.godot`, open
+the project and press **F5**. The first open imports the project (a few seconds).
+
+**B. Terminal** (from the repository root; use the full path to the Godot executable if
+`godot` is not on `PATH`):
 
 ```bash
-# open the editor
-godot --path dp_group13
-
-# or run the simulation directly
-godot --path dp_group13 --editor   # press F5, or:
-godot --path dp_group13
+godot --headless --path . --import   # first run only: builds the class_name cache
+godot --path .                       # opens the 1440x900 simulation window
 ```
+
+You should see the grey 3D arm on a floor with an orbit camera, a control panel with one
+slider per joint, a queue panel, and a live telemetry graph.
+
+**60-second smoke test** (expected results are from reading the code; the graphical steps were
+not clicked through by the reviewer, only a 180-frame launch with no errors was run):
+
+1. Drag the *Shoulder* slider (or hold `W`): the arm tilts and the joint's value changes.
+2. Watch the sensor readout and graph: joint-position values change with the motion.
+3. Press `H`: the arm returns to the home pose.
+4. Press `T`. In the queue panel pick *Pick and place* in the demo list and click *Load demo*,
+   then *Run*: the arm carries the cube to the second spot. *Pause* / *Resume* (or `P`) stop and
+   continue; the emergency stop freezes the arm until it is reset.
+
+**Reset before a demo:** a design saved earlier on this PC is loaded instead of the shipped arm.
+Click *Restore the original design* in the design panel to get the stock arm back.
+
+Headless tests are separate (see *Testing*); they open no window.
 
 ### Controls
 
@@ -36,6 +73,7 @@ godot --path dp_group13
 | `G` | Trigger the active tool (grip / release) |
 | `H` | Go to the home pose |
 | `P` | Pause / resume the simulation |
+| `T` | Reset the cube to the pick spot |
 | `1` `2` `3` | Switch control strategy |
 | Mouse drag / wheel | Orbit / zoom the camera |
 
@@ -96,8 +134,10 @@ joint motion and telemetry do not depend on the frame rate.
 Model: `core/`. View: `scenes/robot_view.gd`, `scenes/tool_view.gd`, `ui/telemetry_graph.gd`
 and the display half of the panels. Controller: `ui/*_panel.gd` and `scenes/main.gd`.
 Views are *pull* views: every frame `main.gd` takes `simulation.snapshot()` and passes it to
-`RobotView.refresh(snap)` and `MainUI.refresh(snap)`. Controllers call facade methods only.
-The GUI never holds authoritative state, so the same model objects are reused by the tests.
+`RobotView.refresh(snap)` and `MainUI.refresh(snap)`. Controllers call facade methods for
+model changes; `QueuePanel` also calls `ProgramStore` / `TelemetryExporter` for load and
+export. The GUI never holds authoritative state, so the same model objects are reused by
+the tests.
 
 ### Observer
 `core/observer/observable.gd` is a tiny subject. An observer is any object with
@@ -172,9 +212,10 @@ The **Design robot** button (top centre) opens a panel to change the arm while t
 How it works: the robot is a plain definition Dictionary (the robot JSON). `RobotDesigner`
 (`core/design/`) validates the input and edits that Dictionary, returning an error text for
 the GUI; `Simulation.apply_design()` rebuilds the model from it, carries the pose, the queue,
-the cube, the active grip and the clock over, and announces `design_changed`. The 3D view, the
+the cube, the active grip, the clock and an active emergency stop over, and announces `design_changed`. The 3D view, the
 control panel, the queue panel and the graph rebuild themselves from the new `RobotSpec`
-(Observer pattern, nothing in `scenes/` or `ui/` was hard-wired to five joints).
+(Observer pattern, the panels and views are not hard-wired to five joints). The exception is the
+keyboard: its keys cover the five stock joints only, so an added joint is moved with its slider.
 The inverse kinematics of the automatic cycle uses a closed form for the plain arm and a
 damped least-squares search when joints were inserted, so the cube is still picked up.
 
@@ -221,7 +262,7 @@ Full walkthrough with code: [`docs/extending.md`](docs/extending.md).
 | --- | --- | --- |
 | add a joint / link | the robot JSON | data only |
 | add a whole robot | new file in `data/robots/` | data only |
-| add a grip type | new tool + its states in `core/robot/tools/` | 2–3 small files, no edits elsewhere |
+| add a grip type | new tool + its states in `core/robot/tools/` | 3–6 small files, no edits elsewhere |
 | add a sensor | new file in `core/sensor/kinds/` + a JSON entry | 1 file + 1 line of data; graph picks it up |
 | add a command | new file in `core/command/kinds/` | 1 file |
 | add a control strategy | new file in `core/control/strategies/` | 1 file; appears in the GUI dropdown |
@@ -236,8 +277,8 @@ none of the listed extensions requires a GUI change.
 ## Testing
 
 ```bash
-godot --headless --path dp_group13 --import   # once, after scripts were added/removed
-godot --headless --path dp_group13 --script res://tests/run_tests.gd
+godot --headless --path . --import   # once, after scripts were added/removed
+godot --headless --path . --script res://tests/run_tests.gd
 ```
 
 `run_tests.bat` / `run_tests.sh` do both steps (pass the path of your Godot executable as the
@@ -245,16 +286,17 @@ first argument). The `--import` step refreshes the `class_name` cache, which a h
 cannot rebuild by itself.
 
 Exit code `0` means everything passed; failures are printed with the assertion that
-broke and the process exits with `1`.
+broke and the process exits with `1`. Latest run: **171 tests, 674 assertions,
+171 passed, 0 failed (a few seconds)**.
 
 The runner discovers every `tests/test_*.gd` suite, runs every `test_*` method and reports
 per-test results.
 
 What is covered:
 
-* `test_robot_model.gd` - forward kinematics, joint limits/clamping, homing, emergency
-  stop (including refused targets while frozen), state transitions and state-owned status
-  text, JSON definition loading.
+* `test_robot_model.gd` - forward and inverse kinematics, joint limits/clamping, homing,
+  emergency stop (including refused targets while frozen), state transitions and
+  state-owned status text, JSON definition loading.
 * `test_command_queue.gd` - execution order, events, pause/resume/skip/delete, the explicit
   queue status, serialisation round-trip, unknown and non-applicable command handling.
 * `test_run_control.gd` - regression tests for pause, emergency stop and looping (they tick
@@ -267,6 +309,10 @@ What is covered:
 * `test_simulation.gd` - sensor channels, bounded telemetry buffer, all three control
   strategies, spec and snapshot, event relaying, program save/load and CSV export through
   `io/`.
+* `test_design.gd` / `test_design_robustness.gd` - runtime joint/sensor/grip design,
+  invalid input and state carry-over.
+* `test_input_guard.gd` - keyboard control is ignored while typing in a field.
+* `test_pick_up.gd` - workpiece pickup/release and pick-and-place planning.
 
 The tests exercise the core only: they never load a scene, create a window or render a
 frame. Rendering and GUI wiring are not unit-tested; they were verified by running the
@@ -274,13 +320,22 @@ simulation and inspecting the result.
 
 ---
 
+## Presentation
+
+The 16:9 TU Graz ITI Beamer deck is in [`presentation/presentation.pdf`](presentation/presentation.pdf),
+with its source in [`presentation/presentation.tex`](presentation/presentation.tex). The theme assets are
+included; compile from `presentation/` with `tectonic presentation.tex` (or `latexmk -pdf`).
+The [15-minute speaking plan](presentation/SPEAKING.md) maps the the slides to the
+course time limit and lists what to skip when rehearsing.
+
 ## Evaluation metrics
 
 * **Scalability** — joints are data; the kinematic chain is built iteratively, so extra
   links work without code changes. Registries add new tools, sensors, commands and
   strategies without editing the core.
-* **Documentation** — this file, `docs/extending.md`, plus doc comments on every core
-  class describing its pattern role.
+* **Documentation** — this file, the focused docs (`usage`, `patterns`, `uml`,
+  `evaluation`, `resources`, `extending`), eight UML diagrams, and doc comments on
+  every core class describing its pattern role.
 * **Testability** — core is engine-independent and covered by headless unit tests; the
   GUI observes the same objects.
 * **Coupling** — dependencies point one way (`ui`/`scenes` → `core`). The model never
@@ -289,16 +344,15 @@ simulation and inspecting the result.
 * **Cohesion** — one job per class: `Joint` moves a value, `CommandQueue` sequences
   commands, `TelemetryRecorder` buffers samples, `ControlStrategy` decides input
   ownership, `RobotView` draws.
-* **Extension cost** — measured by the table above: 1–3 new files, no edits to existing
-  code, no GUI work.
+* **Extension cost** — measured by the table above: 0–6 new files (most paths 1),
+  no edits to existing code, no GUI work for the advertised extensions.
 * **Engine independence** — the model and its tests run with `--headless`, with no scene
   tree and no file access inside `core/`.
 
 ## Known limitations
 
-* Forward kinematics only — there is no inverse kinematics solver; poses are authored
-  as joint angles (the GUI records the current pose instead of specifying a Cartesian
-  target).
+* The inverse-kinematics solver is purpose-built for a downward tool and the
+  pick/place pose; it is not a general 6-DOF solver.
 * No physics or collision detection: the simulation verifies motion logic and design
   data, not contact.
 * Sensor values (motor load in particular) are simulated from joint state rather than
